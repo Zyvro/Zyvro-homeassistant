@@ -42,7 +42,8 @@ Actions and their arguments (view is optional everywhere: the last view used, or
 - key: key (required: Enter, Tab, Escape, a…), modifiers ('Shift,Control'), view.
 - scroll: ref (scroll it into view), or dy / dx in pixels (dy positive = down), view.
 - mouse: op (move, click, double_click, right_click, down, up, drag, wheel) with x, y in page pixels; drag also to_x, to_y; wheel also dx / dy. Only when a ref does not work.
-- screenshot: view, max_width (default 1024). Saves a JPEG and returns its url (/local/zyvro/...); you cannot see it, just give the url to the user.
+- screenshot: view, max_width (default 1024). Saves a JPEG and returns its url (/local/zyvro/...); you cannot see it, just give the url to the user (use look to see it yourself).
+- look: view, text (your question about the page, optional). A vision model looks at a screenshot of the page and answers in words. Use it when the text snapshot is not enough (layout, images, canvas, colours, captchas, "what do you see").
 - logs: view. Last console messages and failed requests.
 Tips:
 - Typical flow: open url -> read the snapshot -> click/type by ref -> read the new snapshot in the result.

@@ -202,7 +202,7 @@ class ProjectsTool(llm.Tool):
 class BrowserTool(llm.Tool):
     name = "zyvro_browser"
     title = "Zyvro browser"
-    description = "Studio's browser on the Mac. Call zyvro_skill('browser') first for the actions and arguments."
+    description = "Studio's browser on the Mac; action look lets you see a page. Call zyvro_skill('browser') first for the actions and arguments."
     parameters = vol.Schema(
         {
             vol.Required("action"): vol.In(browser.ACTIONS),
@@ -234,7 +234,11 @@ class BrowserTool(llm.Tool):
     async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
         args = tool_input.tool_args
         try:
-            result = await browser.run(hass, _hub(hass), str(args.get("studio") or "") or None, args)
+            from . import vision_option
+
+            result = await browser.run(
+                hass, _hub(hass), str(args.get("studio") or "") or None, args, llm_context.context, vision_option(hass)
+            )
         except HomeAssistantError as err:
             return _fail(err, "browser")
         if not isinstance(result, dict):

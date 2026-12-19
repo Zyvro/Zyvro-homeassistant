@@ -118,7 +118,7 @@
       "fields": {
         "action": {
           "name": "Action",
-          "description": "What to do: list the views, open a page, navigate, snapshot (read the page), click, type, key, scroll, mouse, screenshot, logs, focus or close."
+          "description": "What to do: list the views, open a page, navigate, snapshot (read the page), click, type, key, scroll, mouse, screenshot, look (a vision model describes the page or answers the question in text), logs, focus or close."
         },
         "view": {
           "name": "View",
@@ -199,6 +199,17 @@
         "studio": {
           "name": "Mac",
           "description": "The Mac's name, when several run Zyvro Studio."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Vision",
+        "description": "The AI Task entity that looks at browser pages when the assistant uses \"look\" (it needs a model that accepts images). Empty: Home Assistant's preferred one, else the first that accepts images.",
+        "data": {
+          "vision_entity": "Vision entity"
         }
       }
     }

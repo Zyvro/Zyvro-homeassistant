@@ -40,7 +40,7 @@ model. The API therefore exposes only four tools and a short prompt:
 | `zyvro_skill(name)` | Returns a skill's instructions (actions, arguments, tips), only when the model asks. |
 | `zyvro_sessions(action?, session?, text?, turns?)` | Skill `sessions`: `list` (default), `read`, `prompt`, `stop`. |
 | `zyvro_projects(action, project?, prompt?, harness?, name?, model?, session_id?, studio?)` | Skill `projects`: `list`, `open`, `start`, `history`, `resume`. |
-| `zyvro_browser(action, view?, url?, ref?, text?, x?, y?, …)` | Skill `browser`: `list`, `open`, `navigate`, `focus`, `close`, `snapshot`, `click`, `type`, `key`, `scroll`, `mouse`, `screenshot`, `logs`. |
+| `zyvro_browser(action, view?, url?, ref?, text?, x?, y?, …)` | Skill `browser`: `list`, `open`, `navigate`, `focus`, `close`, `snapshot`, `click`, `type`, `key`, `scroll`, `mouse`, `screenshot`, `look`, `logs`. |
 
 The system prompt lists the skills in one line each, plus the sessions open right
 now; the model calls `zyvro_skill("browser")` before first using the browser.
@@ -48,6 +48,16 @@ Errors say what to do next (missing argument, unknown action, which skill to
 read). Home Assistant keeps an API's prompt and tools fixed across the turns of
 a conversation (so providers can cache them), which is why the skills are
 dispatcher tools rather than tools that appear after loading a skill.
+
+**Vision.** A tool result in Home Assistant is JSON only: no image reaches the
+conversation model that way. Images enter a model as attachments, which is what
+the AI Task integration does. So the `look` action takes a screenshot, puts it
+in the local media folder (`/media/zyvro/look-<16 hex>.jpg`, the last 5 kept),
+and asks an AI Task entity that accepts images (`ai_task.generate_data` with the
+image attached) to describe the page or answer the question given in `text`; the
+conversation model gets that answer as text. Which entity: the integration's
+options (*Configure* on the integration), else Home Assistant's preferred AI
+Task entity, else the first one that accepts attachments.
 
 The browser tool never returns images to the model. A `screenshot` is saved in
 `/config/www/zyvro/` under an unguessable name (`shot-<16 hex>.jpg`, the last 5

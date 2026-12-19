@@ -118,7 +118,7 @@
       "fields": {
         "action": {
           "name": "Action",
-          "description": "Que faire : lister les vues, ouvrir une page, naviguer, snapshot (lire la page), click, type, key, scroll, mouse, screenshot, logs, focus ou close."
+          "description": "Que faire : lister les vues, ouvrir une page, naviguer, snapshot (lire la page), click, type, key, scroll, mouse, screenshot, look (un modèle de vision décrit la page ou répond à la question donnée dans text), logs, focus ou close."
         },
         "view": {
           "name": "Vue",
@@ -199,6 +199,17 @@
         "studio": {
           "name": "Mac",
           "description": "Le nom du Mac, quand plusieurs font tourner Zyvro Studio."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Vision",
+        "description": "L'entité AI Task qui regarde les pages du navigateur quand l'assistant demande « look » (il lui faut un modèle qui accepte les images). Vide : celle préférée par Home Assistant, sinon la première qui accepte des images.",
+        "data": {
+          "vision_entity": "Entité de vision"
         }
       }
     }

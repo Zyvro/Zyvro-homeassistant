@@ -72,7 +72,7 @@ browser:
       example: "open"
       selector:
         select:
-          options: [list, open, navigate, focus, close, snapshot, click, type, key, scroll, mouse, screenshot, logs]
+          options: [list, open, navigate, focus, close, snapshot, click, type, key, scroll, mouse, screenshot, look, logs]
     view:
       example: "browser:3"
       selector:

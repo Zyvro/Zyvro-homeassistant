@@ -132,7 +132,7 @@ def _register_services(hass: HomeAssistant) -> None:
     )
 
     async def browser_action(call: ServiceCall) -> ServiceResponse:
-        return await browser.run(hass, hub(), call.data.get("studio"), dict(call.data))
+        return await browser.run(hass, hub(), call.data.get("studio"), dict(call.data), call.context, vision_option(hass))
 
     number = vol.Coerce(float)
     hass.services.async_register(
@@ -183,3 +183,9 @@ def _register_services(hass: HomeAssistant) -> None:
         schema=vol.Schema({session_field: str, vol.Optional("turns", default=6): vol.All(int, vol.Range(min=1, max=30))}),
         supports_response=SupportsResponse.ONLY,
     )
+
+
+def vision_option(hass: HomeAssistant) -> str | None:
+    """L'entité AI Task choisie dans les options pour regarder les pages, s'il y en a une."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    return (entries[0].options.get("vision_entity") or None) if entries else None
