@@ -24,7 +24,7 @@ import uuid
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
@@ -239,7 +239,7 @@ class ZyvroHub:
         query = (query or "").strip()
         sessions = self.all_sessions()
         if not sessions:
-            raise HomeAssistantError("No Zyvro Studio is connected, or it has no agent session open.")
+            raise ServiceValidationError("No Zyvro Studio is connected, or it has no agent session open.")
         if query.startswith("sensor."):
             from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
 
@@ -264,8 +264,8 @@ class ZyvroHub:
             return loose[0]
         names = ", ".join(f"'{se.name}' ({se.project_name})" for _, se in sessions)
         if len(exact) > 1 or len(loose) > 1:
-            raise HomeAssistantError(f"Several agent sessions match '{query}': {names}. Use a session_id.")
-        raise HomeAssistantError(f"No agent session matches '{query}'. Open sessions: {names}.")
+            raise ServiceValidationError(f"Several agent sessions match '{query}': {names}. Use a session_id.")
+        raise ServiceValidationError(f"No agent session matches '{query}'. Open sessions: {names}.")
 
     # ---- commandes vers Studio -----------------------------------------
 

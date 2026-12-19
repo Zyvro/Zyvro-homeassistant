@@ -20,6 +20,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.helpers import llm
+from homeassistant.helpers.device_registry import DeviceEntry
 
 from . import websocket
 from .const import DOMAIN
@@ -63,6 +64,20 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for service in ("prompt", "stop", "read"):
             hass.services.async_remove(DOMAIN, service)
     return unloaded
+
+
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: ConfigEntry, device: DeviceEntry) -> bool:
+    """Supprimer l'appareil d'un Mac : permis tant qu'il n'est pas connecté."""
+    hub: ZyvroHub | None = hass.data.get(DOMAIN)
+    for domain, studio_id in device.identifiers:
+        if domain != DOMAIN:
+            continue
+        studio = hub.studios.get(studio_id) if hub else None
+        if studio is not None and studio.connected:
+            return False
+        if hub is not None:
+            hub.studios.pop(studio_id, None)
+    return True
 
 
 def _register_services(hass: HomeAssistant) -> None:
