@@ -267,9 +267,25 @@ class ZyvroHub:
             raise ServiceValidationError(f"Several agent sessions match '{query}': {names}. Use a session_id.")
         raise ServiceValidationError(f"No agent session matches '{query}'. Open sessions: {names}.")
 
+    def studio_for(self, name: str | None = None) -> Studio:
+        """Le Studio à qui parler : le seul connecté, ou celui qu'on nomme."""
+        connected = [st for st in self.studios.values() if st.connected]
+        if not connected:
+            raise ServiceValidationError("No Zyvro Studio is connected.")
+        if name:
+            needle = name.casefold()
+            named = [st for st in connected if needle in st.name.casefold() or st.id == name]
+            if len(named) == 1:
+                return named[0]
+        if len(connected) == 1:
+            return connected[0]
+        raise ServiceValidationError(
+            "Several Macs run Zyvro Studio: " + ", ".join(st.name for st in connected) + ". Name one."
+        )
+
     # ---- commandes vers Studio -----------------------------------------
 
-    async def command(self, studio: Studio, command: str, args: dict[str, Any]) -> Any:
+    async def command(self, studio: Studio, command: str, args: dict[str, Any], timeout: float = COMMAND_TIMEOUT) -> Any:
         if not studio.connected or studio.connection is None:
             raise HomeAssistantError(f"Zyvro Studio '{studio.name}' is not connected.")
         cmd_id = uuid.uuid4().hex
@@ -282,7 +298,7 @@ class ZyvroHub:
             )
         )
         try:
-            async with asyncio.timeout(COMMAND_TIMEOUT):
+            async with asyncio.timeout(timeout):
                 return await future
         except TimeoutError as err:
             raise HomeAssistantError(f"Zyvro Studio did not answer '{command}' in time.") from err

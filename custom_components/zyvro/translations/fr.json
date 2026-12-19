@@ -65,6 +65,52 @@
           "description": "Combien d'échanges récents (1 à 30)."
         }
       }
+    },
+    "open_project": {
+      "name": "Ouvrir un projet",
+      "description": "Ouvre un projet récent dans Zyvro Studio.",
+      "fields": {
+        "project": {
+          "name": "Projet",
+          "description": "Nom ou chemin d'un projet ouvert ou récent."
+        }
+      }
+    },
+    "start_session": {
+      "name": "Lancer un agent",
+      "description": "Lance une nouvelle session d'agent dans un projet, avec une première consigne si on en donne une.",
+      "fields": {
+        "project": {
+          "name": "Projet",
+          "description": "Nom ou chemin du projet."
+        },
+        "harness": {
+          "name": "Agent",
+          "description": "claude, codex… (celui du lanceur de Studio par défaut)."
+        },
+        "prompt": {
+          "name": "Consigne",
+          "description": "Ce que l'agent doit faire en démarrant."
+        },
+        "name": {
+          "name": "Nom",
+          "description": "Le nom de l'onglet."
+        },
+        "model": {
+          "name": "Modèle",
+          "description": "Un modèle précis, sinon celui par défaut."
+        }
+      }
+    },
+    "resume_session": {
+      "name": "Reprendre une session",
+      "description": "Rouvre une session d'agent fermée, avec sa conversation.",
+      "fields": {
+        "session_id": {
+          "name": "Session",
+          "description": "L'identifiant donné par la liste des sessions fermées."
+        }
+      }
     }
   }
 }

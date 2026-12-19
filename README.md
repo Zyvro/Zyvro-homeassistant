@@ -19,10 +19,18 @@ on your local network and, through Nabu Casa, from anywhere.
   `zyvro_studio_disconnected`.
 - **Actions**: `zyvro.prompt` (type an instruction into a session and submit
   it), `zyvro.stop` (interrupt, like Escape), `zyvro.read` (latest exchanges,
-  returned as a response).
+  returned as a response), `zyvro.open_project` (open a recent project),
+  `zyvro.start_session` (start a new agent in a project, with a first
+  instruction if given), `zyvro.resume_session` (reopen a closed session).
 - **An LLM API, "Zyvro Studio"**: tick it in your conversation agent's settings
   (Ollama, OpenAI, Anthropic, Google…) next to *Assist*, and the assistant can
-  list your agents, read what they said and send them instructions.
+  list your agents, read what they said and send them instructions, list your
+  open and recent projects, open one, start a new agent in it, or resume an
+  earlier session.
+
+A new agent always uses the permission level chosen in Studio, never one picked
+from Home Assistant, and only projects already open or in Studio's recent list
+can be opened.
 
 An agent that waits for a permission or a question is never answered from Home
 Assistant: Studio refuses to type into it, you answer on the Mac.
@@ -61,8 +69,8 @@ Studio authenticates on `/api/websocket` like any client, then:
 | --- | --- | --- |
 | `zyvro/connect` `{protocol, studio: {id, name, version}}` | Studio → HA | Subscribe. Commands arrive as events of this subscription. |
 | `zyvro/state` `{projects, sessions}` | Studio → HA | Full state, sent when it changes. |
-| event `{command, cmd_id, args}` | HA → Studio | `prompt {session_id, text}`, `stop {session_id}`, `read {session_id, turns}`. |
+| event `{command, cmd_id, args}` | HA → Studio | `prompt {session_id, text}`, `stop {session_id}`, `read {session_id, turns}`, `projects {}`, `open_project {project}`, `history {project}`, `start_session {project, harness?, model?, prompt?, name?}`, `resume_session {session_id}`. |
 | `zyvro/reply` `{cmd_id, ok, result?, error?}` | Studio → HA | The answer to a command. |
 
-All three commands require an administrator: typing into an agent runs things
+All commands require an administrator: typing into an agent runs things
 on the Mac.

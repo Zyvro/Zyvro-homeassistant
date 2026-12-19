@@ -61,7 +61,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if studio.connection is not None:
                     studio.connection.subscriptions.pop(studio.subscription, None)
                     studio.connection.send_error(studio.subscription, "unloaded", "The Zyvro Studio integration was unloaded.")
-        for service in ("prompt", "stop", "read"):
+        for service in ("prompt", "stop", "read", "open_project", "start_session", "resume_session"):
             hass.services.async_remove(DOMAIN, service)
     return unloaded
 
@@ -97,6 +97,39 @@ def _register_services(hass: HomeAssistant) -> None:
         studio, session = hub().find_session(call.data["session"])
         turns: Any = await hub().command(studio, "read", {"session_id": session.id, "turns": call.data["turns"]})
         return {"session": session.summary(), "turns": turns.get("turns", []) if isinstance(turns, dict) else turns}
+
+    async def open_project(call: ServiceCall) -> ServiceResponse:
+        return await hub().command(hub().studio_for(call.data.get("studio")), "open_project", {"project": call.data["project"]})
+
+    async def start_session(call: ServiceCall) -> ServiceResponse:
+        args = {k: v for k, v in call.data.items() if k in ("project", "harness", "prompt", "name", "model") and v}
+        return await hub().command(hub().studio_for(call.data.get("studio")), "start_session", args, timeout=90)
+
+    async def resume_session(call: ServiceCall) -> ServiceResponse:
+        return await hub().command(hub().studio_for(call.data.get("studio")), "resume_session", {"session_id": call.data["session_id"]}, timeout=90)
+
+    hass.services.async_register(
+        DOMAIN, "open_project", open_project, schema=vol.Schema({vol.Required("project"): str, vol.Optional("studio"): str}), supports_response=SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "start_session",
+        start_session,
+        schema=vol.Schema(
+            {
+                vol.Required("project"): str,
+                vol.Optional("harness"): str,
+                vol.Optional("prompt"): str,
+                vol.Optional("name"): str,
+                vol.Optional("model"): str,
+                vol.Optional("studio"): str,
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, "resume_session", resume_session, schema=vol.Schema({vol.Required("session_id"): str, vol.Optional("studio"): str}), supports_response=SupportsResponse.OPTIONAL
+    )
 
     session_field = vol.Required("session")
     hass.services.async_register(

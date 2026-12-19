@@ -65,6 +65,52 @@
           "description": "How many recent exchanges (1 to 30)."
         }
       }
+    },
+    "open_project": {
+      "name": "Open a project",
+      "description": "Opens a recent project in Zyvro Studio.",
+      "fields": {
+        "project": {
+          "name": "Project",
+          "description": "Name or path of an open or recent project."
+        }
+      }
+    },
+    "start_session": {
+      "name": "Start an agent",
+      "description": "Starts a new agent session in a project, with a first instruction if given.",
+      "fields": {
+        "project": {
+          "name": "Project",
+          "description": "Project name or path."
+        },
+        "harness": {
+          "name": "Agent",
+          "description": "claude, codex… (Studio's launcher default when empty)."
+        },
+        "prompt": {
+          "name": "Instruction",
+          "description": "What the agent should do first."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The tab's name."
+        },
+        "model": {
+          "name": "Model",
+          "description": "A specific model, else the default."
+        }
+      }
+    },
+    "resume_session": {
+      "name": "Resume a session",
+      "description": "Reopens a closed agent session with its conversation.",
+      "fields": {
+        "session_id": {
+          "name": "Session",
+          "description": "The id from the list of closed sessions."
+        }
+      }
     }
   }
 }

@@ -29,3 +29,39 @@ read:
         number:
           min: 1
           max: 30
+open_project:
+  fields:
+    project:
+      required: true
+      example: "Zyvro"
+      selector:
+        text:
+start_session:
+  fields:
+    project:
+      required: true
+      example: "Zyvro"
+      selector:
+        text:
+    harness:
+      example: "claude"
+      selector:
+        select:
+          options: [claude, codex, qwen, mimo, gemini, copilot, opencode, aider, amp, crush, iflow, auggie, kilo, cline, qoder, continue, grok, cursor, goose, droid, openhands]
+    prompt:
+      example: "Run the tests and fix what fails"
+      selector:
+        text:
+          multiline: true
+    name:
+      selector:
+        text:
+    model:
+      selector:
+        text:
+resume_session:
+  fields:
+    session_id:
+      required: true
+      selector:
+        text:
