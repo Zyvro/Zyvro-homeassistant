@@ -111,6 +111,96 @@
           "description": "L'identifiant donné par la liste des sessions fermées."
         }
       }
+    },
+    "browser": {
+      "name": "Piloter le navigateur",
+      "description": "Pilote le navigateur de Studio sur le Mac (onglets visibles et pages sans fenêtre) : ouvrir, lire une page en texte avec des références d'éléments, cliquer, saisir, capturer… Une capture est enregistrée dans /config/www/zyvro/ et rendue sous forme d'adresse /local/zyvro/, jamais en base64.",
+      "fields": {
+        "action": {
+          "name": "Action",
+          "description": "Que faire : lister les vues, ouvrir une page, naviguer, snapshot (lire la page), click, type, key, scroll, mouse, screenshot, logs, focus ou close."
+        },
+        "view": {
+          "name": "Vue",
+          "description": "La vue du navigateur, par exemple browser:3 (onglet) ou headless:1. Par défaut la dernière utilisée. Obligatoire pour focus et close."
+        },
+        "url": {
+          "name": "URL",
+          "description": "L'adresse http(s), pour open et navigate."
+        },
+        "go": {
+          "name": "Historique",
+          "description": "navigate : reculer, avancer ou recharger au lieu d'une URL."
+        },
+        "ref": {
+          "name": "Élément",
+          "description": "Une référence d'élément du dernier snapshot (e12), pour click, type et scroll."
+        },
+        "text": {
+          "name": "Texte",
+          "description": "Le texte à saisir (type)."
+        },
+        "submit": {
+          "name": "Valider",
+          "description": "type : appuyer sur Entrée après le texte."
+        },
+        "key": {
+          "name": "Touche",
+          "description": "La touche à presser (key) : Enter, Tab, Escape, a…"
+        },
+        "modifiers": {
+          "name": "Modificateurs",
+          "description": "Les touches modificatrices maintenues avec la touche."
+        },
+        "match": {
+          "name": "Filtre",
+          "description": "snapshot : seulement les lignes contenant ce texte."
+        },
+        "headless": {
+          "name": "Sans fenêtre",
+          "description": "open : une page invisible, sans onglet dans Studio."
+        },
+        "op": {
+          "name": "Opération de souris",
+          "description": "mouse : move, click, double_click, right_click, down, up, drag ou wheel."
+        },
+        "x": {
+          "name": "X",
+          "description": "mouse : position horizontale, en pixels CSS de la page."
+        },
+        "y": {
+          "name": "Y",
+          "description": "mouse : position verticale, en pixels CSS de la page."
+        },
+        "to_x": {
+          "name": "Glisser vers X",
+          "description": "mouse drag : où relâcher, horizontalement."
+        },
+        "to_y": {
+          "name": "Glisser vers Y",
+          "description": "mouse drag : où relâcher, verticalement."
+        },
+        "dx": {
+          "name": "Défilement X",
+          "description": "Pixels à faire défiler horizontalement (scroll, mouse wheel)."
+        },
+        "dy": {
+          "name": "Défilement Y",
+          "description": "Pixels à faire défiler verticalement, positif vers le bas (scroll, mouse wheel)."
+        },
+        "max_width": {
+          "name": "Largeur maximale",
+          "description": "screenshot : largeur maximale en pixels."
+        },
+        "project": {
+          "name": "Projet",
+          "description": "Choisit la fenêtre de Studio par nom ou chemin de projet (par défaut la fenêtre active)."
+        },
+        "studio": {
+          "name": "Mac",
+          "description": "Le nom du Mac, quand plusieurs font tourner Zyvro Studio."
+        }
+      }
     }
   }
 }

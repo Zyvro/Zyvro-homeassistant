@@ -1,9 +1,20 @@
 """L'API LLM « Zyvro Studio » : ce que l'agent de Home Assistant peut faire.
 
 Elle se coche dans les réglages d'un agent de conversation (Ollama, OpenAI,
-Anthropic…), à côté de « Assist ». L'agent reçoit alors quatre outils : voir
-les sessions d'agent ouvertes dans Studio, relire ce qu'une session a dit, lui
-écrire, et l'interrompre.
+Anthropic…), à côté de « Assist ». Pour ne pas manger le contexte d'un petit
+modèle, elle est rangée en *skills* :
+
+- le prompt système ne les liste qu'en une ligne chacun ;
+- `zyvro_skill(name)` rend le mode d'emploi d'un skill, à la demande ;
+- chaque skill s'exécute par UN seul outil, `zyvro_sessions`, `zyvro_projects`,
+  `zyvro_browser`, qui prend une `action` et des arguments à plat.
+
+Pourquoi des outils « dispatcher » plutôt que des outils qui apparaissent après
+`zyvro_skill` : Home Assistant garde l'instance d'API (prompt et outils) figée
+entre les tours d'une conversation, pour que les fournisseurs puissent la mettre
+en cache (voir `ChatLog.async_provide_llm_data`), et `LLMContext` ne porte pas
+l'identifiant de la conversation. On ne peut donc pas faire varier les outils
+proprement d'un tour à l'autre.
 """
 
 from __future__ import annotations
@@ -19,25 +30,29 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
 
+from . import browser
 from .const import DOMAIN
 from .hub import ZyvroHub
+from .skills import SKILLS, catalogue
 
 API_ID = DOMAIN
 
-PROMPT = """You can see and drive the coding agents (Claude Code, Codex, …) that run in Zyvro Studio on the user's Mac.
-Each open agent is a session with a state:
-- working: the agent is busy on the last instruction;
-- waiting: the agent stopped to ask something on the Mac (a permission, a question) and needs the user there;
-- idle: the agent finished and waits for its next instruction;
-- unknown: Studio cannot tell.
-Use zyvro_list_sessions to know what runs, zyvro_read_session to tell the user what an agent said or did,
-zyvro_prompt_session to send an agent an instruction (pass the user's request faithfully, in their words),
-and zyvro_stop_session to interrupt one.
-To work on another project: zyvro_list_projects (open and recent ones), zyvro_open_project to open it in Studio,
-zyvro_start_session to start a new agent in it (optionally with a first instruction), and
-zyvro_list_closed_sessions then zyvro_resume_session to bring back an earlier session.
-Never send an instruction or start an agent the user did not ask for.
-When you report an agent's answer, summarise it in one or two sentences unless asked for more."""
+PROMPT = """Zyvro Studio: you can see and drive the coding agents (Claude Code, Codex…) and the browser that run on the user's Mac.
+Skills (call zyvro_skill(name) to read how to use one before its first use):
+{skills}
+Tools: zyvro_sessions (action defaults to list), zyvro_projects, zyvro_browser. Each takes an action plus arguments, described by its skill.
+Rules:
+- An agent in state 'waiting' stopped to ask the user something on the Mac: never answer it from here, tell the user.
+- Never send an instruction, start an agent or open a page the user did not ask for.
+- Summarise an agent's answer in one or two sentences unless asked for more."""
+
+HARNESSES = [
+    "claude", "codex", "qwen", "mimo", "gemini", "copilot", "opencode", "aider", "amp", "crush", "iflow",
+    "auggie", "kilo", "cline", "qoder", "continue", "grok", "cursor", "goose", "droid", "openhands",
+]
+
+SESSION_ACTIONS = ["list", "read", "prompt", "stop"]
+PROJECT_ACTIONS = ["list", "open", "start", "history", "resume"]
 
 
 def _hub(hass: HomeAssistant) -> ZyvroHub:
@@ -51,20 +66,76 @@ def _ok(data: dict[str, Any]) -> llm.ToolResult:
     return llm.ToolResult(data=data)
 
 
-def _fail(err: Exception) -> llm.ToolResult:
-    return llm.ToolResult(data={"error": str(err)}, error=True)
+def _fail(err: Exception, skill: str | None = None) -> llm.ToolResult:
+    message = str(err)
+    if skill:
+        message += f" (call zyvro_skill('{skill}') for the actions and their arguments)"
+    return llm.ToolResult(data={"error": message}, error=True)
 
 
-class ListSessionsTool(llm.Tool):
-    name = "zyvro_list_sessions"
-    title = "List Zyvro agent sessions"
-    description = "List the Macs running Zyvro Studio and the coding-agent sessions open on them, with their state and last message."
-    parameters = vol.Schema({})
+def _bad_action(action: Any, actions: list[str], skill: str) -> llm.ToolResult:
+    return _fail(HomeAssistantError(f"Unknown action {action!r}; use one of: {', '.join(actions)}."), skill)
+
+
+class SkillTool(llm.Tool):
+    name = "zyvro_skill"
+    title = "Read a Zyvro skill"
+    description = "Read how to use a Zyvro skill. Call it before using that skill's tool."
+    parameters = vol.Schema({vol.Required("name"): vol.In(list(SKILLS))})
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
     integration = DOMAIN
 
     async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
-        hub = _hub(hass)
+        name = str(tool_input.tool_args.get("name") or "").strip().casefold()
+        if name.startswith("zyvro_"):
+            name = name.removeprefix("zyvro_")
+        if name not in SKILLS:
+            return _fail(HomeAssistantError(f"No skill named {name!r}. Skills: {', '.join(SKILLS)}."))
+        return _ok({"skill": name, "instructions": SKILLS[name][1]})
+
+
+class SessionsTool(llm.Tool):
+    name = "zyvro_sessions"
+    title = "Zyvro agent sessions"
+    description = "Coding-agent sessions in Studio (action defaults to list). See skill 'sessions'."
+    parameters = vol.Schema(
+        {
+            vol.Optional("action"): vol.In(SESSION_ACTIONS),
+            vol.Optional("session"): str,
+            vol.Optional("text"): str,
+            vol.Optional("turns"): int,
+        }
+    )
+    annotations = llm.ToolAnnotations(read_only=False, destructive=True, idempotent=False, open_world=True)
+    integration = DOMAIN
+
+    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
+        args = tool_input.tool_args
+        action = str(args.get("action") or "list").strip().casefold()
+        try:
+            hub = _hub(hass)
+            if action == "list":
+                return _ok(self._list(hub))
+            if action not in SESSION_ACTIONS:
+                return _bad_action(action, SESSION_ACTIONS, "sessions")
+            studio, session = hub.find_session(str(args.get("session") or ""))
+            if action == "read":
+                turns = max(1, min(30, int(args.get("turns") or 6)))
+                result = await hub.command(studio, "read", {"session_id": session.id, "turns": turns})
+                return _ok({"session": session.summary(), "transcript": result})
+            if action == "prompt":
+                text = str(args.get("text") or "").strip()
+                if not text:
+                    raise HomeAssistantError("The instruction ('text') is empty.")
+                result = await hub.command(studio, "prompt", {"session_id": session.id, "text": text})
+                return _ok({"sent": True, "session": session.name, "note": "The agent received it; its state will turn to working.", **(result or {})})
+            await hub.command(studio, "stop", {"session_id": session.id})
+            return _ok({"stopped": True, "session": session.name})
+        except (HomeAssistantError, ValueError, TypeError) as err:
+            return _fail(err, "sessions")
+
+    @staticmethod
+    def _list(hub: ZyvroHub) -> dict[str, Any]:
         studios = [
             {
                 "studio": studio.name,
@@ -75,178 +146,101 @@ class ListSessionsTool(llm.Tool):
             for studio in hub.studios.values()
         ]
         if not studios:
-            return _ok({"studios": [], "note": "No Zyvro Studio has connected yet."})
-        return _ok({"studios": studios})
+            return {"studios": [], "note": "No Zyvro Studio has connected yet."}
+        return {"studios": studios}
 
 
-class ReadSessionTool(llm.Tool):
-    name = "zyvro_read_session"
-    title = "Read a Zyvro agent session"
-    description = "Read the latest exchanges of a coding-agent session (what the user asked, what the agent answered, which tools it used)."
+class ProjectsTool(llm.Tool):
+    name = "zyvro_projects"
+    title = "Zyvro projects"
+    description = "Studio projects and new agents. See skill 'projects'."
     parameters = vol.Schema(
         {
-            vol.Required("session", description="The session_id, or the session or project name."): str,
-            vol.Optional("turns", description="How many recent exchanges to read (default 6, at most 30)."): int,
-        }
-    )
-    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
-    integration = DOMAIN
-
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
-        hub = _hub(hass)
-        try:
-            studio, session = hub.find_session(tool_input.tool_args.get("session", ""))
-            turns = max(1, min(30, int(tool_input.tool_args.get("turns") or 6)))
-            result = await hub.command(studio, "read", {"session_id": session.id, "turns": turns})
-        except (HomeAssistantError, ValueError) as err:
-            return _fail(err)
-        return _ok({"session": session.summary(), "transcript": result})
-
-
-class PromptSessionTool(llm.Tool):
-    name = "zyvro_prompt_session"
-    title = "Send an instruction to a Zyvro agent"
-    description = "Type an instruction into a coding-agent session and submit it, as if the user typed it in Zyvro Studio."
-    parameters = vol.Schema(
-        {
-            vol.Required("session", description="The session_id, or the session or project name."): str,
-            vol.Required("text", description="The instruction to send to the agent."): str,
+            vol.Required("action"): vol.In(PROJECT_ACTIONS),
+            vol.Optional("project"): str,
+            vol.Optional("prompt"): str,
+            vol.Optional("harness"): str,
+            vol.Optional("name"): str,
+            vol.Optional("model"): str,
+            vol.Optional("session_id"): str,
+            vol.Optional("studio"): str,
         }
     )
     annotations = llm.ToolAnnotations(read_only=False, destructive=True, idempotent=False, open_world=True)
     integration = DOMAIN
 
     async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
-        hub = _hub(hass)
+        args = tool_input.tool_args
+        action = str(args.get("action") or "").strip().casefold()
+        if action not in PROJECT_ACTIONS:
+            return _bad_action(args.get("action"), PROJECT_ACTIONS, "projects")
+        project = str(args.get("project") or "").strip()
+        if action in ("open", "start", "history") and not project:
+            return _fail(HomeAssistantError(f"Action '{action}' needs 'project' (a name from action list)."), "projects")
+        if action == "resume" and not str(args.get("session_id") or "").strip():
+            return _fail(HomeAssistantError("Action 'resume' needs 'session_id' (from action history)."), "projects")
         try:
-            studio, session = hub.find_session(tool_input.tool_args.get("session", ""))
-            text = str(tool_input.tool_args.get("text") or "").strip()
-            if not text:
-                raise HomeAssistantError("The instruction is empty.")
-            result = await hub.command(studio, "prompt", {"session_id": session.id, "text": text})
+            hub = _hub(hass)
+            studio = hub.studio_for(str(args.get("studio") or "") or None)
+            if action == "list":
+                return _ok(await hub.command(studio, "projects", {}))
+            if action == "open":
+                return _ok(await hub.command(studio, "open_project", {"project": project}))
+            if action == "history":
+                return _ok(await hub.command(studio, "history", {"project": project}))
+            if action == "resume":
+                return _ok(await hub.command(studio, "resume_session", {"session_id": str(args["session_id"]).strip()}, timeout=90))
+            harness = str(args.get("harness") or "").strip().casefold()
+            if harness and harness not in HARNESSES:
+                raise HomeAssistantError(f"Unknown harness {harness!r}; use one of: {', '.join(HARNESSES)}.")
+            start = {"project": project, "harness": harness, "prompt": args.get("prompt"), "name": args.get("name"), "model": args.get("model")}
+            return _ok(await hub.command(studio, "start_session", {k: v for k, v in start.items() if v}, timeout=90))
         except HomeAssistantError as err:
-            return _fail(err)
-        return _ok({"sent": True, "session": session.name, "note": "The agent received it; its state will turn to working.", **(result or {})})
+            return _fail(err, "projects")
 
 
-class StopSessionTool(llm.Tool):
-    name = "zyvro_stop_session"
-    title = "Interrupt a Zyvro agent"
-    description = "Interrupt what a coding-agent session is doing (like pressing Escape in it). The session stays open."
-    parameters = vol.Schema(
-        {vol.Required("session", description="The session_id, or the session or project name."): str}
-    )
-    annotations = llm.ToolAnnotations(read_only=False, destructive=True, idempotent=True, open_world=False)
-    integration = DOMAIN
-
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
-        hub = _hub(hass)
-        try:
-            studio, session = hub.find_session(tool_input.tool_args.get("session", ""))
-            await hub.command(studio, "stop", {"session_id": session.id})
-        except HomeAssistantError as err:
-            return _fail(err)
-        return _ok({"stopped": True, "session": session.name})
-
-
-HARNESSES = [
-    "claude", "codex", "qwen", "mimo", "gemini", "copilot", "opencode", "aider", "amp", "crush", "iflow",
-    "auggie", "kilo", "cline", "qoder", "continue", "grok", "cursor", "goose", "droid", "openhands",
-]
-
-PROJECT = vol.Required("project", description="The project's name or path, from zyvro_list_projects.")
-
-
-class ListProjectsTool(llm.Tool):
-    name = "zyvro_list_projects"
-    title = "List Zyvro projects"
-    description = "List the projects open in Zyvro Studio and the recently opened ones that can be reopened."
-    parameters = vol.Schema({})
-    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
-    integration = DOMAIN
-
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
-        hub = _hub(hass)
-        try:
-            return _ok(await hub.command(hub.studio_for(), "projects", {}))
-        except HomeAssistantError as err:
-            return _fail(err)
-
-
-class OpenProjectTool(llm.Tool):
-    name = "zyvro_open_project"
-    title = "Open a Zyvro project"
-    description = "Open a recent project in Zyvro Studio on the Mac (or bring it to the front if it is already open)."
-    parameters = vol.Schema({PROJECT: str})
-    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
-    integration = DOMAIN
-
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
-        hub = _hub(hass)
-        try:
-            return _ok(await hub.command(hub.studio_for(), "open_project", {"project": tool_input.tool_args.get("project", "")}))
-        except HomeAssistantError as err:
-            return _fail(err)
-
-
-class StartSessionTool(llm.Tool):
-    name = "zyvro_start_session"
-    title = "Start a Zyvro agent"
-    description = (
-        "Start a new coding-agent session in a project (opening the project if needed), in a new tab of Zyvro Studio. "
-        "With a prompt, the agent starts working on it right away. It uses the permission level chosen in Studio."
-    )
+class BrowserTool(llm.Tool):
+    name = "zyvro_browser"
+    title = "Zyvro browser"
+    description = "Studio's browser on the Mac. Call zyvro_skill('browser') first for the actions and arguments."
     parameters = vol.Schema(
         {
-            PROJECT: str,
-            vol.Optional("harness", description="Which agent: claude (default in Studio), codex, qwen, gemini…"): vol.In(HARNESSES),
-            vol.Optional("prompt", description="The first instruction for the agent. Leave empty to just open it."): str,
-            vol.Optional("name", description="A short name for the session tab."): str,
-            vol.Optional("model", description="A model name, only if the user asked for one."): str,
+            vol.Required("action"): vol.In(browser.ACTIONS),
+            vol.Optional("view"): str,
+            vol.Optional("url"): str,
+            vol.Optional("go"): str,
+            vol.Optional("ref"): str,
+            vol.Optional("text"): str,
+            vol.Optional("submit"): bool,
+            vol.Optional("key"): str,
+            vol.Optional("modifiers"): str,
+            vol.Optional("match"): str,
+            vol.Optional("headless"): bool,
+            vol.Optional("op"): str,
+            vol.Optional("x"): int,
+            vol.Optional("y"): int,
+            vol.Optional("to_x"): int,
+            vol.Optional("to_y"): int,
+            vol.Optional("dx"): int,
+            vol.Optional("dy"): int,
+            vol.Optional("max_width"): int,
+            vol.Optional("project"): str,
+            vol.Optional("studio"): str,
         }
     )
     annotations = llm.ToolAnnotations(read_only=False, destructive=True, idempotent=False, open_world=True)
     integration = DOMAIN
 
     async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
-        hub = _hub(hass)
-        args = {k: v for k, v in tool_input.tool_args.items() if k in ("project", "harness", "prompt", "name", "model") and v}
+        args = tool_input.tool_args
         try:
-            return _ok(await hub.command(hub.studio_for(), "start_session", args, timeout=90))
+            result = await browser.run(hass, _hub(hass), str(args.get("studio") or "") or None, args)
         except HomeAssistantError as err:
-            return _fail(err)
-
-
-class ListClosedSessionsTool(llm.Tool):
-    name = "zyvro_list_closed_sessions"
-    title = "List earlier Zyvro agent sessions"
-    description = "List the earlier (closed) agent sessions of a project, most recent first, so one can be resumed."
-    parameters = vol.Schema({PROJECT: str})
-    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
-    integration = DOMAIN
-
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
-        hub = _hub(hass)
-        try:
-            return _ok(await hub.command(hub.studio_for(), "history", {"project": tool_input.tool_args.get("project", "")}))
-        except HomeAssistantError as err:
-            return _fail(err)
-
-
-class ResumeSessionTool(llm.Tool):
-    name = "zyvro_resume_session"
-    title = "Resume a Zyvro agent session"
-    description = "Reopen an earlier agent session (from zyvro_list_closed_sessions) in a tab of Zyvro Studio, with its conversation."
-    parameters = vol.Schema({vol.Required("session_id", description="The session_id from zyvro_list_closed_sessions."): str})
-    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
-    integration = DOMAIN
-
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
-        hub = _hub(hass)
-        try:
-            return _ok(await hub.command(hub.studio_for(), "resume_session", {"session_id": tool_input.tool_args.get("session_id", "")}, timeout=90))
-        except HomeAssistantError as err:
-            return _fail(err)
+            return _fail(err, "browser")
+        if not isinstance(result, dict):
+            result = {"result": result}
+        result.pop("path", None)
+        return _ok(result)
 
 
 class ZyvroAPI(llm.API):
@@ -254,7 +248,7 @@ class ZyvroAPI(llm.API):
 
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
         hub: ZyvroHub | None = self.hass.data.get(DOMAIN)
-        lines = [PROMPT]
+        lines = [PROMPT.format(skills=catalogue())]
         sessions = hub.all_sessions() if hub else []
         if sessions:
             lines.append("Sessions open right now:")
@@ -268,15 +262,5 @@ class ZyvroAPI(llm.API):
             api=self,
             api_prompt="\n".join(lines),
             llm_context=llm_context,
-            tools=[
-                ListSessionsTool(),
-                ReadSessionTool(),
-                PromptSessionTool(),
-                StopSessionTool(),
-                ListProjectsTool(),
-                OpenProjectTool(),
-                StartSessionTool(),
-                ListClosedSessionsTool(),
-                ResumeSessionTool(),
-            ],
+            tools=[SkillTool(), SessionsTool(), ProjectsTool(), BrowserTool()],
         )

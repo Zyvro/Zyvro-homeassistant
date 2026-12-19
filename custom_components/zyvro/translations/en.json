@@ -111,6 +111,96 @@
           "description": "The id from the list of closed sessions."
         }
       }
+    },
+    "browser": {
+      "name": "Control the browser",
+      "description": "Drives Studio's browser on the Mac (visible tabs and headless pages): open, read a page as text with element references, click, type, screenshot… A screenshot is saved to /config/www/zyvro/ and returned as a /local/zyvro/ url, never as base64.",
+      "fields": {
+        "action": {
+          "name": "Action",
+          "description": "What to do: list the views, open a page, navigate, snapshot (read the page), click, type, key, scroll, mouse, screenshot, logs, focus or close."
+        },
+        "view": {
+          "name": "View",
+          "description": "The browser view, like browser:3 (tab) or headless:1. Defaults to the last one used. Required for focus and close."
+        },
+        "url": {
+          "name": "URL",
+          "description": "The http(s) address, for open and navigate."
+        },
+        "go": {
+          "name": "History",
+          "description": "navigate: go back, forward or reload instead of a URL."
+        },
+        "ref": {
+          "name": "Element",
+          "description": "An element reference from the latest snapshot (e12), for click, type and scroll."
+        },
+        "text": {
+          "name": "Text",
+          "description": "The text to type (type)."
+        },
+        "submit": {
+          "name": "Submit",
+          "description": "type: press Enter after the text."
+        },
+        "key": {
+          "name": "Key",
+          "description": "The key to press (key): Enter, Tab, Escape, a…"
+        },
+        "modifiers": {
+          "name": "Modifiers",
+          "description": "Modifier keys held with the key."
+        },
+        "match": {
+          "name": "Filter",
+          "description": "snapshot: only the lines containing this text."
+        },
+        "headless": {
+          "name": "Headless",
+          "description": "open: an invisible page, with no tab in Studio."
+        },
+        "op": {
+          "name": "Mouse operation",
+          "description": "mouse: move, click, double_click, right_click, down, up, drag or wheel."
+        },
+        "x": {
+          "name": "X",
+          "description": "mouse: horizontal position in CSS pixels of the page."
+        },
+        "y": {
+          "name": "Y",
+          "description": "mouse: vertical position in CSS pixels of the page."
+        },
+        "to_x": {
+          "name": "Drag to X",
+          "description": "mouse drag: where to release, horizontally."
+        },
+        "to_y": {
+          "name": "Drag to Y",
+          "description": "mouse drag: where to release, vertically."
+        },
+        "dx": {
+          "name": "Scroll X",
+          "description": "Horizontal pixels to scroll (scroll, mouse wheel)."
+        },
+        "dy": {
+          "name": "Scroll Y",
+          "description": "Vertical pixels to scroll, positive goes down (scroll, mouse wheel)."
+        },
+        "max_width": {
+          "name": "Maximum width",
+          "description": "screenshot: maximum width in pixels."
+        },
+        "project": {
+          "name": "Project",
+          "description": "Picks the Studio window by project name or path (default: the focused one)."
+        },
+        "studio": {
+          "name": "Mac",
+          "description": "The Mac's name, when several run Zyvro Studio."
+        }
+      }
     }
   }
 }

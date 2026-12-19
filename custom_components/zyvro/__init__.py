@@ -3,7 +3,7 @@
 Zyvro Studio (l'application de bureau) se connecte à Home Assistant quand la
 personne le décide, et lui montre les agents de code qui tournent sur son Mac.
 Cette intégration en fait des capteurs, des événements, des actions
-(`zyvro.prompt`, `zyvro.stop`, `zyvro.read`) et une API LLM pour l'agent de
+(`zyvro.prompt`, `zyvro.stop`, `zyvro.read`, `zyvro.browser`…) et une API LLM pour l'agent de
 conversation.
 """
 
@@ -22,7 +22,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.helpers import llm
 from homeassistant.helpers.device_registry import DeviceEntry
 
-from . import websocket
+from . import browser, websocket
 from .const import DOMAIN
 from .hub import ZyvroHub
 from .llm_api import API_ID, ZyvroAPI
@@ -61,7 +61,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if studio.connection is not None:
                     studio.connection.subscriptions.pop(studio.subscription, None)
                     studio.connection.send_error(studio.subscription, "unloaded", "The Zyvro Studio integration was unloaded.")
-        for service in ("prompt", "stop", "read", "open_project", "start_session", "resume_session"):
+        for service in ("prompt", "stop", "read", "open_project", "start_session", "resume_session", "browser"):
             hass.services.async_remove(DOMAIN, service)
     return unloaded
 
@@ -129,6 +129,42 @@ def _register_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, "resume_session", resume_session, schema=vol.Schema({vol.Required("session_id"): str, vol.Optional("studio"): str}), supports_response=SupportsResponse.OPTIONAL
+    )
+
+    async def browser_action(call: ServiceCall) -> ServiceResponse:
+        return await browser.run(hass, hub(), call.data.get("studio"), dict(call.data))
+
+    number = vol.Coerce(float)
+    hass.services.async_register(
+        DOMAIN,
+        "browser",
+        browser_action,
+        schema=vol.Schema(
+            {
+                vol.Required("action"): vol.In(browser.ACTIONS),
+                vol.Optional("view"): str,
+                vol.Optional("url"): str,
+                vol.Optional("go"): vol.In(browser.GO),
+                vol.Optional("ref"): str,
+                vol.Optional("text"): str,
+                vol.Optional("submit"): bool,
+                vol.Optional("key"): str,
+                vol.Optional("modifiers"): vol.Any([str], str),
+                vol.Optional("match"): str,
+                vol.Optional("headless"): bool,
+                vol.Optional("op"): vol.In(browser.MOUSE_OPS),
+                vol.Optional("x"): number,
+                vol.Optional("y"): number,
+                vol.Optional("to_x"): number,
+                vol.Optional("to_y"): number,
+                vol.Optional("dx"): number,
+                vol.Optional("dy"): number,
+                vol.Optional("max_width"): number,
+                vol.Optional("project"): str,
+                vol.Optional("studio"): str,
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
     )
 
     session_field = vol.Required("session")

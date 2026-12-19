@@ -1,0 +1,64 @@
+"""Les « skills » de l'API LLM : un mode d'emploi par domaine, chargé à la demande.
+
+Le prompt système n'en donne qu'une ligne chacun ; l'agent appelle
+`zyvro_skill(name)` pour lire le détail (actions, arguments, conseils) quand il
+en a besoin. Ça garde le contexte d'un petit modèle presque vide le reste du temps.
+"""
+
+from __future__ import annotations
+
+SESSIONS = """Skill 'sessions': the coding agents open in Studio. Tool: zyvro_sessions(action, ...).
+States: working (busy), waiting (stopped to ask the user something on the Mac: a permission or a question), idle (finished, waits for an instruction), unknown.
+Actions:
+- list: all Macs, their sessions, states and last messages. Default action, no argument.
+- read: session (session_id, session name or project name), turns (1-30, default 6). What the user asked and the agent answered.
+- prompt: session, text. Types the instruction into the agent and submits it. Pass the user's request faithfully, in their words.
+- stop: session. Interrupts the agent (like Escape); the session stays open.
+Rules:
+- A session in state 'waiting' is NEVER answered from here (Studio refuses): tell the user to answer on the Mac.
+- Only prompt or stop when the user asked for it.
+- When you report an agent's answer, summarise it in one or two sentences unless asked for more."""
+
+PROJECTS = """Skill 'projects': projects in Studio and starting or resuming agents. Tool: zyvro_projects(action, ...).
+Actions:
+- list: the projects open in Studio and the recent ones. Call it first to get exact project names.
+- open: project. Opens a recent project (or brings an open one to the front).
+- start: project, then optional prompt (first instruction; the agent starts working on it), harness (claude, codex, qwen, gemini… default is Studio's), name (tab name), model (only if the user named one). Starts a NEW agent in a new tab. It uses the permission level chosen in Studio.
+- history: project. Earlier (closed) sessions of the project, most recent first, with their session_id.
+- resume: session_id (from history). Reopens that earlier session with its conversation.
+Rules: never start an agent or send a first instruction the user did not ask for. studio (optional) names the Mac when several are connected."""
+
+BROWSER = """Skill 'browser': Studio's built-in browser on the Mac (visible tabs and headless pages). Tool: zyvro_browser(action, ...).
+Pages come back as text with element refs like e12 ('snapshot'); act on them with click/type by ref. You cannot see images.
+Actions and their arguments (view is optional everywhere: the last view used, or the only one):
+- list: the views {view, title, url, headless}. view ids look like 'browser:3' (tab) or 'headless:1'.
+- open: url, headless (true = invisible page, default false), view='new' to force a new one. Returns the view and a snapshot.
+- navigate: url, or go = back | forward | reload; view.
+- focus: view (required). Brings a visible tab to the front (headless views have no tab).
+- close: view (required).
+- snapshot: view, match (only lines containing this text). Re-reads the page; use match on big pages.
+- click: ref (required), view.
+- type: ref and text (required), submit=true to press Enter after, view.
+- key: key (required: Enter, Tab, Escape, a…), modifiers ('Shift,Control'), view.
+- scroll: ref (scroll it into view), or dy / dx in pixels (dy positive = down), view.
+- mouse: op (move, click, double_click, right_click, down, up, drag, wheel) with x, y in page pixels; drag also to_x, to_y; wheel also dx / dy. Only when a ref does not work.
+- screenshot: view, max_width (default 1024). Saves a JPEG and returns its url (/local/zyvro/...); you cannot see it, just give the url to the user.
+- logs: view. Last console messages and failed requests.
+Tips:
+- Typical flow: open url -> read the snapshot -> click/type by ref -> read the new snapshot in the result.
+- Refs change after the page changes: use the refs of the latest snapshot.
+- Prefer headless=true when the user does not need to watch.
+- Only http and https pages are allowed. Running JavaScript is not available.
+- Do not browse anywhere the user did not ask for.
+- project (optional) picks the Studio window by project name; studio names the Mac when several are connected."""
+
+SKILLS: dict[str, tuple[str, str]] = {
+    "sessions": ("see what the coding agents are doing, read their answers, send them an instruction, interrupt them", SESSIONS),
+    "projects": ("list/open projects, start a new agent, resume an earlier session", PROJECTS),
+    "browser": ("drive Studio's browser: open pages, read, click, type, screenshot", BROWSER),
+}
+
+
+def catalogue() -> str:
+    """Une ligne par skill, pour le prompt système."""
+    return "\n".join(f"- {name}: {summary}" for name, (summary, _) in SKILLS.items())

@@ -65,3 +65,91 @@ resume_session:
       required: true
       selector:
         text:
+browser:
+  fields:
+    action:
+      required: true
+      example: "open"
+      selector:
+        select:
+          options: [list, open, navigate, focus, close, snapshot, click, type, key, scroll, mouse, screenshot, logs]
+    view:
+      example: "browser:3"
+      selector:
+        text:
+    url:
+      example: "https://zyv.ro"
+      selector:
+        text:
+    go:
+      selector:
+        select:
+          options: [back, forward, reload]
+    ref:
+      example: "e12"
+      selector:
+        text:
+    text:
+      selector:
+        text:
+          multiline: true
+    submit:
+      selector:
+        boolean:
+    key:
+      example: "Enter"
+      selector:
+        text:
+    modifiers:
+      example: "Shift"
+      selector:
+        select:
+          options: [Shift, Control, Alt, Meta]
+          multiple: true
+    match:
+      selector:
+        text:
+    headless:
+      selector:
+        boolean:
+    op:
+      selector:
+        select:
+          options: [move, click, double_click, right_click, down, up, drag, wheel]
+    x:
+      selector:
+        number:
+          mode: box
+    y:
+      selector:
+        number:
+          mode: box
+    to_x:
+      selector:
+        number:
+          mode: box
+    to_y:
+      selector:
+        number:
+          mode: box
+    dx:
+      selector:
+        number:
+          mode: box
+    dy:
+      selector:
+        number:
+          mode: box
+    max_width:
+      default: 1024
+      selector:
+        number:
+          min: 100
+          max: 4096
+          mode: box
+    project:
+      selector:
+        text:
+    studio:
+      selector:
+        text:
