@@ -140,6 +140,14 @@ browser:
       selector:
         number:
           mode: box
+    image_width:
+      selector:
+        number:
+          min: 16
+          max: 8192
+    grid:
+      selector:
+        boolean:
     max_width:
       default: 1024
       selector:

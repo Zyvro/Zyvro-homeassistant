@@ -160,6 +160,8 @@ def _register_services(hass: HomeAssistant) -> None:
                 vol.Optional("dx"): number,
                 vol.Optional("dy"): number,
                 vol.Optional("max_width"): number,
+                vol.Optional("image_width"): number,
+                vol.Optional("grid"): bool,
                 vol.Optional("project"): str,
                 vol.Optional("studio"): str,
             }

@@ -39,8 +39,8 @@ ALLOWED: dict[str, tuple[str, ...]] = {
     "type": ("ref", "text", "submit", "view"),
     "key": ("key", "modifiers", "view"),
     "scroll": ("ref", "dx", "dy", "view"),
-    "mouse": ("op", "x", "y", "to_x", "to_y", "dx", "dy", "view"),
-    "screenshot": ("view", "max_width"),
+    "mouse": ("op", "x", "y", "to_x", "to_y", "dx", "dy", "image_width", "view"),
+    "screenshot": ("view", "max_width", "grid"),
     # `look` n'existe pas chez Studio : c'est une capture que Home Assistant
     # fait regarder par un modèle de vision (voir `look` plus bas).
     "look": ("view", "text"),
@@ -55,8 +55,8 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "mouse": ("op", "x", "y"),
 }
 
-_BOOLS = ("headless", "submit")
-_NUMBERS = ("x", "y", "to_x", "to_y", "dx", "dy", "max_width")
+_BOOLS = ("headless", "submit", "grid")
+_NUMBERS = ("x", "y", "to_x", "to_y", "dx", "dy", "max_width", "image_width")
 
 # Une réponse de Studio qui part vers le LLM : bornée (Studio borne déjà à ~12000).
 MAX_SNAPSHOT = 12000
@@ -189,7 +189,12 @@ def clip_snapshot(result: Any) -> Any:
 # reçoit la réponse en texte.
 
 LOOK_DIR = "zyvro"
-LOOK_WIDTH = 1280
+LOOK_WIDTH = 1600
+GRID_HINT = (
+    "\n\nThe screenshot has a magenta grid drawn over the page, labelled in page pixels "
+    "(x to the right, y downwards, origin at the top-left; the page is {w}x{h}). "
+    "Whenever you say where something is, give its centre as x,y in those coordinates, read from the grid labels."
+)
 DEFAULT_QUESTION = (
     "Describe this web page screenshot for someone who cannot see it: what page it is, the main content, "
     "visible buttons, links and form fields (with their labels), any error or popup. Be concise."
@@ -241,7 +246,11 @@ async def look(hass: HomeAssistant, hub: Any, studio_name: str | None, args: dic
     from homeassistant.components import ai_task
 
     entity_id = vision_entity(hass, preferred)
-    shot_args = {"action": "screenshot", "max_width": LOOK_WIDTH, **({"view": args["view"]} if "view" in args else {})}
+    # Avec la grille graduée en pixels de page : le modèle de vision lit des
+    # positions que la souris comprend telles quelles. Sans elle, un agent a
+    # joué toute une partie de golf en visant avec les pixels d'une image deux
+    # fois plus grande que la page — aucun tir n'est parti.
+    shot_args = {"action": "screenshot", "max_width": LOOK_WIDTH, "grid": True, **({"view": args["view"]} if "view" in args else {})}
     if "project" in args:
         shot_args["project"] = args["project"]
     result = await hub.command(hub.studio_for(studio_name), "browser", shot_args, timeout=BROWSER_TIMEOUT)
@@ -256,11 +265,13 @@ async def look(hass: HomeAssistant, hub: Any, studio_name: str | None, args: dic
         raise HomeAssistantError("Home Assistant has no local media folder to hand the image to the vision model.")
     name = await hass.async_add_executor_job(_write_look, Path(media_root) / LOOK_DIR, raw)
     question = str(args.get("text") or "").strip() or DEFAULT_QUESTION
+    viewport = result.get("viewport") if isinstance(result.get("viewport"), dict) else {}
+    width, height = viewport.get("width", "?"), viewport.get("height", "?")
     answer = await ai_task.async_generate_data(
         hass,
         task_name="Zyvro: look at a browser page",
         entity_id=entity_id,
-        instructions=question,
+        instructions=question + GRID_HINT.format(w=width, h=height),
         attachments=[{"media_content_id": f"media-source://media_source/local/{LOOK_DIR}/{name}", "media_content_type": "image/jpeg"}],
         context=context,
     )
@@ -270,6 +281,8 @@ async def look(hass: HomeAssistant, hub: Any, studio_name: str | None, args: dic
         "title": result.get("title"),
         "seen_by": entity_id,
         "answer": answer.data,
+        "viewport": viewport,
+        "note": "Positions in the answer are page pixels (the grid's labels): use them as mouse x,y directly, without converting.",
     }
 
 

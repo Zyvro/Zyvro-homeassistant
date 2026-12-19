@@ -199,6 +199,14 @@
         "studio": {
           "name": "Mac",
           "description": "Le nom du Mac, quand plusieurs font tourner Zyvro Studio."
+        },
+        "image_width": {
+          "name": "Largeur de l'image",
+          "description": "mouse : la largeur de l'image où x,y ont été lus ; Studio les ramène en pixels de page."
+        },
+        "grid": {
+          "name": "Grille",
+          "description": "screenshot : dessine une grille graduée en pixels de page."
         }
       }
     }

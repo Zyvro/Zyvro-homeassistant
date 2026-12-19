@@ -41,9 +41,11 @@ Actions and their arguments (view is optional everywhere: the last view used, or
 - type: ref and text (required), submit=true to press Enter after, view.
 - key: key (required: Enter, Tab, Escape, a…), modifiers ('Shift,Control'), view.
 - scroll: ref (scroll it into view), or dy / dx in pixels (dy positive = down), view.
-- mouse: op (move, click, double_click, right_click, down, up, drag, wheel) with x, y in page pixels; drag also to_x, to_y; wheel also dx / dy. Only when a ref does not work.
-- screenshot: view, max_width (default 1024). Saves a JPEG and returns its url (/local/zyvro/...); you cannot see it, just give the url to the user (use look to see it yourself).
-- look: view, text (your question about the page, optional). A vision model looks at a screenshot of the page and answers in words. Use it when the text snapshot is not enough (layout, images, canvas, colours, captchas, "what do you see").
+- mouse: op (move, click, double_click, right_click, down, up, drag, wheel) with x, y in page pixels; drag also to_x, to_y; wheel also dx / dy. Only when a ref does not work (canvas, games, maps).
+  Aiming: page pixels are the grid labels that look gives you, use them as is. If you read x,y on another image, pass image_width (that image's width) and Studio converts. The reply says where the gesture really went (at) and the page size (viewport).
+  A game drawn in a canvas has no text: snapshot shows nothing useful there, use look (ask for the positions you need) then mouse. A drag goes from x,y to to_x,to_y; for a slingshot/pull-back shot drag from the ball away from the target.
+- screenshot: view, max_width, grid (true draws the coordinate grid). The image is at page scale when the page fits (scale 1); the reply gives viewport and scale. Saves a JPEG and returns its url (/local/zyvro/...); you cannot see it, just give the url to the user (use look to see it yourself).
+- look: view, text (your question about the page, optional). A vision model looks at a screenshot of the page (with a grid in page pixels) and answers in words, positions as page x,y ready for mouse. Use it when the text snapshot is not enough (layout, images, canvas, colours, captchas, "what do you see").
 - logs: view. Last console messages and failed requests.
 Tips:
 - Typical flow: open url -> read the snapshot -> click/type by ref -> read the new snapshot in the result.

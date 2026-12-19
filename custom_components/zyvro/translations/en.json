@@ -199,6 +199,14 @@
         "studio": {
           "name": "Mac",
           "description": "The Mac's name, when several run Zyvro Studio."
+        },
+        "image_width": {
+          "name": "Image width",
+          "description": "mouse: width of the image x,y were read on; Studio converts them to page pixels."
+        },
+        "grid": {
+          "name": "Grid",
+          "description": "screenshot: draw a grid labelled in page pixels."
         }
       }
     }
