@@ -1,0 +1,101 @@
+"""Zyvro Studio pour Home Assistant.
+
+Zyvro Studio (l'application de bureau) se connecte à Home Assistant quand la
+personne le décide, et lui montre les agents de code qui tournent sur son Mac.
+Cette intégration en fait des capteurs, des événements, des actions
+(`zyvro.prompt`, `zyvro.stop`, `zyvro.read`) et une API LLM pour l'agent de
+conversation.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+try:  # Home Assistant 2026.12+ a remplacé voluptuous par probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover
+    import voluptuous as vol  # type: ignore[no-redef]
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.helpers import llm
+
+from . import websocket
+from .const import DOMAIN
+from .hub import ZyvroHub
+from .llm_api import API_ID, ZyvroAPI
+
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+
+_WS_REGISTERED = f"{DOMAIN}_ws_registered"
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    hub = ZyvroHub(hass)
+    hass.data[DOMAIN] = hub
+
+    # Les commandes websocket ne se désenregistrent pas : on ne les pose qu'une
+    # fois par démarrage, et elles répondent « pas configuré » sans hub.
+    if not hass.data.get(_WS_REGISTERED):
+        websocket.async_register(hass)
+        hass.data[_WS_REGISTERED] = True
+
+    entry.async_on_unload(
+        llm.async_register_api(hass, ZyvroAPI(hass=hass, id=API_ID, name="Zyvro Studio", requires_admin=True))
+    )
+    _register_services(hass)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        hub: ZyvroHub | None = hass.data.pop(DOMAIN, None)
+        # Les Studio connectés le restent côté websocket, mais plus rien ne les
+        # écoute : on ferme leurs abonnements pour qu'ils le voient.
+        if hub:
+            for studio in hub.studios.values():
+                if studio.connection is not None:
+                    studio.connection.subscriptions.pop(studio.subscription, None)
+                    studio.connection.send_error(studio.subscription, "unloaded", "The Zyvro Studio integration was unloaded.")
+        for service in ("prompt", "stop", "read"):
+            hass.services.async_remove(DOMAIN, service)
+    return unloaded
+
+
+def _register_services(hass: HomeAssistant) -> None:
+    def hub() -> ZyvroHub:
+        return hass.data[DOMAIN]
+
+    async def prompt(call: ServiceCall) -> ServiceResponse:
+        studio, session = hub().find_session(call.data["session"])
+        await hub().command(studio, "prompt", {"session_id": session.id, "text": call.data["text"]})
+        return {"session_id": session.id, "name": session.name}
+
+    async def stop(call: ServiceCall) -> None:
+        studio, session = hub().find_session(call.data["session"])
+        await hub().command(studio, "stop", {"session_id": session.id})
+
+    async def read(call: ServiceCall) -> ServiceResponse:
+        studio, session = hub().find_session(call.data["session"])
+        turns: Any = await hub().command(studio, "read", {"session_id": session.id, "turns": call.data["turns"]})
+        return {"session": session.summary(), "turns": turns.get("turns", []) if isinstance(turns, dict) else turns}
+
+    session_field = vol.Required("session")
+    hass.services.async_register(
+        DOMAIN,
+        "prompt",
+        prompt,
+        schema=vol.Schema({session_field: str, vol.Required("text"): vol.All(str, vol.Length(min=1, max=20000))}),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(DOMAIN, "stop", stop, schema=vol.Schema({session_field: str}))
+    hass.services.async_register(
+        DOMAIN,
+        "read",
+        read,
+        schema=vol.Schema({session_field: str, vol.Optional("turns", default=6): vol.All(int, vol.Range(min=1, max=30))}),
+        supports_response=SupportsResponse.ONLY,
+    )

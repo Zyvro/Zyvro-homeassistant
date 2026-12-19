@@ -1,0 +1,31 @@
+prompt:
+  fields:
+    session:
+      required: true
+      example: "Zyvro"
+      selector:
+        text:
+    text:
+      required: true
+      example: "Run the tests and tell me what fails"
+      selector:
+        text:
+          multiline: true
+stop:
+  fields:
+    session:
+      required: true
+      selector:
+        text:
+read:
+  fields:
+    session:
+      required: true
+      selector:
+        text:
+    turns:
+      default: 6
+      selector:
+        number:
+          min: 1
+          max: 30

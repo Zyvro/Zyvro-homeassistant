@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Zyvro Studio",
+        "description": "Zyvro Studio connects to Home Assistant from your Mac when you turn it on (Studio › Settings › Home Assistant). There is nothing to enter here."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Zyvro Studio is already set up."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      }
+    },
+    "sensor": {
+      "session": {
+        "state": {
+          "working": "Working",
+          "waiting": "Waiting for you",
+          "idle": "Idle",
+          "unknown": "Unknown"
+        }
+      }
+    }
+  },
+  "services": {
+    "prompt": {
+      "name": "Send an instruction",
+      "description": "Types an instruction into a Zyvro Studio agent session and submits it.",
+      "fields": {
+        "session": {
+          "name": "Session",
+          "description": "Session id, entity or name (or its project's name)."
+        },
+        "text": {
+          "name": "Instruction",
+          "description": "What the agent should do."
+        }
+      }
+    },
+    "stop": {
+      "name": "Interrupt",
+      "description": "Interrupts what the agent is doing (like Escape). The session stays open.",
+      "fields": {
+        "session": {
+          "name": "Session",
+          "description": "Session id, entity or name."
+        }
+      }
+    },
+    "read": {
+      "name": "Read",
+      "description": "Returns the latest exchanges of a session.",
+      "fields": {
+        "session": {
+          "name": "Session",
+          "description": "Session id, entity or name."
+        },
+        "turns": {
+          "name": "Turns",
+          "description": "How many recent exchanges (1 to 30)."
+        }
+      }
+    }
+  }
+}
