@@ -32,7 +32,7 @@ BROWSER = """Skill 'browser': Studio's built-in browser on the Mac (visible tabs
 Pages come back as text with element refs like e12 ('snapshot'); act on them with click/type by ref. You cannot see images.
 Actions and their arguments (view is optional everywhere: the last view used, or the only one):
 - list: the views {view, title, url, headless}. view ids look like 'browser:3' (tab) or 'headless:1'.
-- open: url, headless (true = invisible page, default false), view='new' to force a new one. Returns the view and a snapshot.
+- open: url, headless (true = invisible page that works without the screen; default false), view='new' to force a new one. Returns the view and a snapshot.
 - navigate: url, or go = back | forward | reload; view.
 - focus: view (required). Brings a visible tab to the front (headless views have no tab).
 - close: view (required).
@@ -50,7 +50,7 @@ Actions and their arguments (view is optional everywhere: the last view used, or
 Tips:
 - Typical flow: open url -> read the snapshot -> click/type by ref -> read the new snapshot in the result.
 - Refs change after the page changes: use the refs of the latest snapshot.
-- Prefer headless=true when the user does not need to watch.
+- Open pages with headless=true unless the user asks to watch: the user is usually away from the Mac. A headless page keeps drawing with Studio minimized or the screen off; a visible tab draws nothing when another tab is in front or the Studio window is minimized, so screenshot/look fail on it ('not on screen'). Then reopen the same url headless (state such as a game in progress restarts).
 - Only http and https pages are allowed. Running JavaScript is not available.
 - Do not browse anywhere the user did not ask for.
 - project (optional) picks the Studio window by project name; studio names the Mac when several are connected."""
