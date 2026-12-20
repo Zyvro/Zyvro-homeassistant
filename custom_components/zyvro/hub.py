@@ -69,6 +69,9 @@ class Session:
     last_user: str
     last_assistant: str
     updated_at: str | None
+    # Tâches de fond (sous-agents, commandes) encore en cours : la session est
+    # « working » tant qu'il en reste, même son tour fini.
+    background: int = 0
 
     @classmethod
     def from_wire(cls, raw: dict[str, Any]) -> Session | None:
@@ -87,6 +90,7 @@ class Session:
             last_user=_text(raw.get("last_user")),
             last_assistant=_text(raw.get("last_assistant")),
             updated_at=raw.get("updated_at") if isinstance(raw.get("updated_at"), str) else None,
+            background=raw.get("background") if isinstance(raw.get("background"), int) and raw.get("background") > 0 else 0,
         )
 
     def summary(self) -> dict[str, Any]:
@@ -100,6 +104,7 @@ class Session:
             "state": self.state,
             "last_user_message": self.last_user,
             "last_agent_message": self.last_assistant,
+            "background_tasks": self.background,
         }
 
 

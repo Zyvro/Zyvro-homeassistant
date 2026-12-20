@@ -101,6 +101,7 @@ class SessionSensor(SensorEntity):
             "last_user_message": session.last_user,
             "last_agent_message": session.last_assistant,
             "updated_at": session.updated_at,
+            "background_tasks": session.background,
         }
 
     async def async_added_to_hass(self) -> None:

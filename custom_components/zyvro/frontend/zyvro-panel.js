@@ -37,6 +37,7 @@ const TEXT = {
     states: { working: "Travaille", waiting: "Attend sur le Mac", idle: "Au repos", unknown: "Inconnu" },
     ago: (s) => (s < 60 ? "à l'instant" : s < 3600 ? `il y a ${Math.floor(s / 60)} min` : s < 86400 ? `il y a ${Math.floor(s / 3600)} h` : `il y a ${Math.floor(s / 86400)} j`),
     count: (n) => (n === 0 ? "aucune session" : n === 1 ? "1 session" : `${n} sessions`),
+    background: (n) => (n === 1 ? "1 tâche de fond" : `${n} tâches de fond`),
     connectedAgo: (ago) => `connecté ${ago}`,
     seenAgo: (ago) => `vu ${ago}`,
     act: {
@@ -76,6 +77,7 @@ const TEXT = {
     states: { working: "Working", waiting: "Waiting at the Mac", idle: "Idle", unknown: "Unknown" },
     ago: (s) => (s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`),
     count: (n) => (n === 0 ? "no session" : n === 1 ? "1 session" : `${n} sessions`),
+    background: (n) => (n === 1 ? "1 background task" : `${n} background tasks`),
     connectedAgo: (ago) => `connected ${ago}`,
     seenAgo: (ago) => `seen ${ago}`,
     act: {
@@ -303,7 +305,7 @@ class ZyvroPanel extends HTMLElement {
           .map(
             (se) => `<div class="session">
           <div class="row"><span class="name">${esc(se.name)}</span><span class="state ${esc(se.state)}">${esc(t.states[se.state] || se.state)}</span></div>
-          <div class="muted">${esc([se.project, se.harness + (se.model ? ` · ${se.model}` : ""), many && se.studio, this._agoIso(se.updated_at)].filter(Boolean).join(" · "))}</div>
+          <div class="muted">${esc([se.project, se.harness + (se.model ? ` · ${se.model}` : ""), se.background_tasks > 0 && t.background(se.background_tasks), many && se.studio, this._agoIso(se.updated_at)].filter(Boolean).join(" · "))}</div>
           ${se.last_agent_message ? `<div class="msg">${esc(se.last_agent_message)}</div>` : ""}
         </div>`
           )
