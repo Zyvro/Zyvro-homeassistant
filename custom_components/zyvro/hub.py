@@ -16,6 +16,7 @@ prévient les plateformes par le dispatcher.
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from dataclasses import dataclass, field
 import logging
 import time
@@ -35,6 +36,7 @@ from .const import (
     EVENT_STUDIO_DISCONNECTED,
     EVENT_TURN_FINISHED,
     EVENT_WAITING,
+    SIGNAL_PANEL,
     SIGNAL_UPDATE,
     STATES,
 )
@@ -112,6 +114,7 @@ class Studio:
     subscription: int
     connected: bool = True
     connected_at: float = field(default_factory=time.time)
+    disconnected_at: float | None = None
     projects: list[dict[str, str]] = field(default_factory=list)
     sessions: dict[str, Session] = field(default_factory=dict)
     # Le premier état reçu après la connexion sert de référence : il ne tire
@@ -127,6 +130,22 @@ class ZyvroHub:
         self.hass = hass
         self.studios: dict[str, Studio] = {}
         self._pending: dict[str, asyncio.Future[Any]] = {}
+        # Ce qui s'est passé récemment, pour le panneau : connexions, tours
+        # finis, attentes, et chaque commande envoyée à Studio (par l'assistant,
+        # une automatisation ou une action). Borné : c'est un coup d'œil, pas
+        # un journal — le journal de Home Assistant garde le reste.
+        self.activity: deque[dict[str, Any]] = deque(maxlen=40)
+        # La dernière image demandée par l'assistant (capture ou look).
+        self.last_image: dict[str, Any] | None = None
+
+    @callback
+    def note(self, kind: str, studio: str = "", ok: bool = True, **fields: Any) -> None:
+        """Une ligne d'activité. Structurée : c'est le panneau qui la met en mots, dans sa langue."""
+        clean = {k: (_text(v, 300) if isinstance(v, str) else v) for k, v in fields.items()}
+        self.activity.appendleft({"at": time.time(), "kind": kind, "studio": studio, "ok": ok, **clean})
+        # Un signal à part : une commande n'a rien changé aux capteurs, seul le
+        # panneau veut le savoir.
+        async_dispatcher_send(self.hass, SIGNAL_PANEL)
 
     # ---- connexion ------------------------------------------------------
 
@@ -155,6 +174,7 @@ class ZyvroHub:
             studio.sessions = previous.sessions
             studio.projects = previous.projects
         self.studios[sid] = studio
+        self.note("connected", name, version=version)
         self.hass.bus.async_fire(EVENT_STUDIO_CONNECTED, {"studio_id": sid, "name": name})
         _LOGGER.info("Zyvro Studio %s (%s) connected", name, version)
         async_dispatcher_send(self.hass, SIGNAL_UPDATE, sid)
@@ -168,6 +188,8 @@ class ZyvroHub:
             return
         studio.connected = False
         studio.connection = None
+        studio.disconnected_at = time.time()
+        self.note("disconnected", studio.name, ok=False)
         for key, future in list(self._pending.items()):
             if key.startswith(f"{studio.id}:") and not future.done():
                 future.set_exception(HomeAssistantError("Zyvro Studio disconnected"))
@@ -210,14 +232,18 @@ class ZyvroHub:
             old = before.get(sid)
             data = {**base, **session.summary()}
             if old is None:
+                self.note("session_opened", studio.name, name=session.name, project=session.project_name or session.harness)
                 self.hass.bus.async_fire(EVENT_SESSION_OPENED, data)
                 continue
             if old.state in ("working", "waiting") and session.state == "idle":
+                self.note("turn_finished", studio.name, name=session.name)
                 self.hass.bus.async_fire(EVENT_TURN_FINISHED, data)
             elif old.state != "waiting" and session.state == "waiting":
+                self.note("waiting", studio.name, ok=False, name=session.name)
                 self.hass.bus.async_fire(EVENT_WAITING, data)
         for sid, old in before.items():
             if sid not in after:
+                self.note("session_closed", studio.name, name=old.name)
                 self.hass.bus.async_fire(EVENT_SESSION_CLOSED, {**base, **old.summary()})
 
     # ---- recherche ------------------------------------------------------
@@ -285,7 +311,9 @@ class ZyvroHub:
 
     # ---- commandes vers Studio -----------------------------------------
 
-    async def command(self, studio: Studio, command: str, args: dict[str, Any], timeout: float = COMMAND_TIMEOUT) -> Any:
+    async def command(
+        self, studio: Studio, command: str, args: dict[str, Any], timeout: float = COMMAND_TIMEOUT, log: bool = True
+    ) -> Any:
         if not studio.connected or studio.connection is None:
             raise HomeAssistantError(f"Zyvro Studio '{studio.name}' is not connected.")
         cmd_id = uuid.uuid4().hex
@@ -297,13 +325,44 @@ class ZyvroHub:
                 studio.subscription, {"command": command, "cmd_id": cmd_id, "args": args}
             )
         )
+        label = command + (f" {args['action']}" if isinstance(args.get("action"), str) else "")
+        started = time.monotonic()
         try:
             async with asyncio.timeout(timeout):
-                return await future
+                result = await future
         except TimeoutError as err:
+            if log:
+                self.note("command", studio.name, ok=False, command=label, error=f"no answer in {timeout:.0f} s")
             raise HomeAssistantError(f"Zyvro Studio did not answer '{command}' in time.") from err
+        except HomeAssistantError as err:
+            if log:
+                self.note("command", studio.name, ok=False, command=label, error=str(err))
+            raise
         finally:
             self._pending.pop(key, None)
+        if log:
+            self.note("command", studio.name, command=label, seconds=round(time.monotonic() - started, 1))
+        return result
+
+    # ---- panneau --------------------------------------------------------
+
+    def panel_state(self) -> dict[str, Any]:
+        """Ce que montre le panneau Zyvro : les Mac, leurs sessions, l'activité."""
+        studios = []
+        for studio in sorted(self.studios.values(), key=lambda st: (not st.connected, st.name.casefold())):
+            sessions = sorted(studio.sessions.values(), key=lambda se: (se.state != "waiting", se.state != "working", se.name.casefold()))
+            studios.append(
+                {
+                    "id": studio.id,
+                    "name": studio.name,
+                    "version": studio.version,
+                    "connected": studio.connected,
+                    "since": studio.connected_at if studio.connected else studio.disconnected_at,
+                    "projects": [p["name"] or p["path"] for p in studio.projects],
+                    "sessions": [{**se.summary(), "updated_at": se.updated_at} for se in sessions],
+                }
+            )
+        return {"studios": studios, "activity": list(self.activity), "last_image": self.last_image}
 
     @callback
     def reply(self, studio: Studio, cmd_id: str, ok: bool, result: Any, error: str | None) -> bool:

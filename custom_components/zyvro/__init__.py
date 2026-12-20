@@ -22,7 +22,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.helpers import llm
 from homeassistant.helpers.device_registry import DeviceEntry
 
-from . import browser, websocket
+from . import browser, panel, websocket
 from .const import DOMAIN
 from .hub import ZyvroHub
 from .llm_api import API_ID, ZyvroAPI
@@ -46,6 +46,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         llm.async_register_api(hass, ZyvroAPI(hass=hass, id=API_ID, name="Zyvro Studio", requires_admin=True))
     )
     _register_services(hass)
+    await panel.async_setup_panel(hass)
+    entry.async_on_unload(lambda: panel.async_remove_panel(hass))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

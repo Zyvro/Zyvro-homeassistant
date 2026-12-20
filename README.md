@@ -10,6 +10,13 @@ on your local network and, through Nabu Casa, from anywhere.
 
 ## What you get
 
+- **A "Zyvro" page in the sidebar** (admins only): whether your Mac is
+  connected and since when, its open projects, each agent session with its
+  state and last message, the pages open in Studio's browser (on demand), the
+  last image the assistant looked at with its question and answer, and the
+  recent activity (connections, finished turns, waits, every command sent to
+  Studio with its duration or its error). It only shows; acting stays with the
+  assistant and the actions.
 - **A device per Mac** with a *Connected* sensor.
 - **A sensor per open agent tab**: `working`, `waiting` (it stopped on a
   permission or a question and needs you at the Mac), `idle` (finished), with

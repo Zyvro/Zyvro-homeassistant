@@ -14,10 +14,14 @@ import logging
 from pathlib import Path
 import re
 import secrets
+import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+from .const import DOMAIN, SIGNAL_PANEL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -144,6 +148,14 @@ def _write_shot(directory: Path, raw: bytes) -> str:
     return name
 
 
+def _remember(hub: Any, image: dict[str, Any]) -> None:
+    """La dernière image que l'assistant a demandée, pour le panneau."""
+    if hub is None:
+        return
+    hub.last_image = {"at": time.time(), **image}
+    async_dispatcher_send(hub.hass, SIGNAL_PANEL)
+
+
 async def store_screenshot(hass: HomeAssistant, result: dict[str, Any]) -> dict[str, Any]:
     """Remplace le base64 d'une capture par un fichier servi en /local/zyvro/."""
     data = result.get("data")
@@ -161,6 +173,7 @@ async def store_screenshot(hass: HomeAssistant, result: dict[str, Any]) -> dict[
         name = await hass.async_add_executor_job(_write_shot, directory, raw)
     except OSError as err:
         raise HomeAssistantError(f"Could not save the screenshot: {err}") from err
+    _remember(hass.data.get(DOMAIN), {"url": f"/local/{SHOT_DIR}/{name}", "page": result.get("title") or result.get("url") or ""})
     return {
         **rest,
         "url": f"/local/{SHOT_DIR}/{name}",
@@ -275,6 +288,12 @@ async def look(hass: HomeAssistant, hub: Any, studio_name: str | None, args: dic
         attachments=[{"media_content_id": f"media-source://media_source/local/{LOOK_DIR}/{name}", "media_content_type": "image/jpeg"}],
         context=context,
     )
+    _remember(hub, {
+        "media_id": f"media-source://media_source/local/{LOOK_DIR}/{name}",
+        "question": question,
+        "answer": answer.data if isinstance(answer.data, str) else str(answer.data),
+        "page": result.get("title") or result.get("url") or "",
+    })
     return {
         "view": result.get("view"),
         "url": result.get("url"),

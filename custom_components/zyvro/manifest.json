@@ -3,7 +3,7 @@
   "name": "Zyvro Studio",
   "codeowners": [],
   "config_flow": true,
-  "dependencies": ["websocket_api"],
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/Zyvro/Zyvro-homeassistant",
   "integration_type": "hub",
   "iot_class": "local_push",

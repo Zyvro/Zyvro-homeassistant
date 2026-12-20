@@ -15,6 +15,13 @@ PROTOCOL: Final = 1
 # s'est connecté, déconnecté ou a envoyé un nouvel état.
 SIGNAL_UPDATE: Final = f"{DOMAIN}_update"
 
+# Le panneau de la barre latérale : l'activité récente a changé.
+SIGNAL_PANEL: Final = f"{DOMAIN}_panel"
+
+# Le panneau Zyvro : son adresse dans Home Assistant et celle de son script.
+PANEL_URL: Final = "zyvro"
+STATIC_URL: Final = "/zyvro_static"
+
 # Les états d'une session d'agent, tels que Studio les calcule.
 #   working  l'agent travaille (un tour est en cours)
 #   waiting  le tour est en cours mais l'agent attend quelqu'un sur le Mac
