@@ -50,6 +50,7 @@ Actions and their arguments (view is optional everywhere: the last view used, or
 Tips:
 - Typical flow: open url -> read the snapshot -> click/type by ref -> read the new snapshot in the result.
 - Refs change after the page changes: use the refs of the latest snapshot.
+- Studio's browser has its own sign-ins. If a page asks to log in, do not type passwords: tell the user to import their sign-ins in Zyvro Studio, Settings > Browser (from a Chrome, Brave, Arc or Edge profile), then reload the page.
 - Open pages with headless=true unless the user asks to watch: the user is usually away from the Mac. A headless page keeps drawing with Studio minimized or the screen off; a visible tab draws nothing when another tab is in front or the Studio window is minimized, so screenshot/look fail on it ('not on screen'). Then reopen the same url headless (state such as a game in progress restarts).
 - Only http and https pages are allowed. Running JavaScript is not available.
 - Do not browse anywhere the user did not ask for.
