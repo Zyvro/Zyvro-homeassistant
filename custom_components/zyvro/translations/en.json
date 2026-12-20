@@ -118,7 +118,7 @@
       "fields": {
         "action": {
           "name": "Action",
-          "description": "What to do: list the views, open a page, navigate, snapshot (read the page), click, type, key, scroll, mouse, screenshot, look (a vision model describes the page or answers the question in text), logs, focus or close."
+          "description": "What to do: list the views, open a page, navigate, snapshot (read the page), click, type, key, scroll, mouse, screenshot, look (a vision model describes the page or answers the question in text), logs, login (sign in with a password imported in Studio), focus or close."
         },
         "view": {
           "name": "View",
@@ -207,6 +207,10 @@
         "grid": {
           "name": "Grid",
           "description": "screenshot: draw a grid labelled in page pixels."
+        },
+        "username": {
+          "name": "Account",
+          "description": "login: which saved account (username) when the site has several."
         }
       }
     }

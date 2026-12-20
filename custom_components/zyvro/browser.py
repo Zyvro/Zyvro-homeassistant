@@ -27,7 +27,7 @@ _LOGGER = logging.getLogger(__name__)
 
 BROWSER_TIMEOUT = 60.0
 
-ACTIONS = ["list", "open", "navigate", "focus", "close", "snapshot", "click", "type", "key", "scroll", "mouse", "screenshot", "look", "logs"]
+ACTIONS = ["list", "open", "navigate", "focus", "close", "snapshot", "click", "type", "key", "scroll", "mouse", "screenshot", "look", "logs", "login"]
 MOUSE_OPS = ["move", "click", "double_click", "right_click", "down", "up", "drag", "wheel"]
 GO = ["back", "forward", "reload"]
 
@@ -49,6 +49,9 @@ ALLOWED: dict[str, tuple[str, ...]] = {
     # fait regarder par un modèle de vision (voir `look` plus bas).
     "look": ("view", "text"),
     "logs": ("view",),
+    # Studio remplit le formulaire avec un mot de passe importé de Chrome ;
+    # jamais de mot de passe ici, seulement quel compte (username).
+    "login": ("username", "submit", "view"),
 }
 REQUIRED: dict[str, tuple[str, ...]] = {
     "focus": ("view",),

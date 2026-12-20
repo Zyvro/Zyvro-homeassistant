@@ -72,7 +72,7 @@ browser:
       example: "open"
       selector:
         select:
-          options: [list, open, navigate, focus, close, snapshot, click, type, key, scroll, mouse, screenshot, look, logs]
+          options: [list, open, navigate, focus, close, snapshot, click, type, key, scroll, mouse, screenshot, look, logs, login]
     view:
       example: "browser:3"
       selector:
@@ -148,6 +148,9 @@ browser:
     grid:
       selector:
         boolean:
+    username:
+      selector:
+        text:
     max_width:
       default: 1024
       selector:

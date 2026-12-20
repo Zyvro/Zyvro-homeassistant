@@ -47,10 +47,11 @@ Actions and their arguments (view is optional everywhere: the last view used, or
 - screenshot: view, max_width, grid (true draws the coordinate grid). The image is at page scale when the page fits (scale 1); the reply gives viewport and scale. Saves a JPEG and returns its url (/local/zyvro/...); you cannot see it, just give the url to the user (use look to see it yourself).
 - look: view, text (your question about the page, optional). A vision model looks at a screenshot of the page (with a grid in page pixels) and answers in words, positions as page x,y ready for mouse. Use it when the text snapshot is not enough (layout, images, canvas, colours, captchas, "what do you see").
 - logs: view. Last console messages and failed requests.
+- login: username (optional), submit (default true), view. Signs in on the page shown with a password the user imported into Studio: Studio finds the fields and types it, you never see it. Only works on the site it was saved for. Two-step sign-in (email first): call login on each step. Several accounts: the error lists the usernames, pass one.
 Tips:
 - Typical flow: open url -> read the snapshot -> click/type by ref -> read the new snapshot in the result.
 - Refs change after the page changes: use the refs of the latest snapshot.
-- Studio's browser has its own sign-ins. If a page asks to log in, do not type passwords: tell the user to import their sign-ins in Zyvro Studio, Settings > Browser (from a Chrome, Brave, Arc or Edge profile), then reload the page.
+- Studio's browser has its own sign-ins. If a page asks to log in, use login. Never type a password yourself and never ask the user for one: if login says no password is saved, tell the user to import their sign-ins (and passwords) in Zyvro Studio, Settings > Browser, then reload the page. A code sent by SMS/email/app: ask the user for it.
 - Open pages with headless=true unless the user asks to watch: the user is usually away from the Mac. A headless page keeps drawing with Studio minimized or the screen off; a visible tab draws nothing when another tab is in front or the Studio window is minimized, so screenshot/look fail on it ('not on screen'). Then reopen the same url headless (state such as a game in progress restarts).
 - Only http and https pages are allowed. Running JavaScript is not available.
 - Do not browse anywhere the user did not ask for.

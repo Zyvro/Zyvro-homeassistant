@@ -118,7 +118,7 @@
       "fields": {
         "action": {
           "name": "Action",
-          "description": "Que faire : lister les vues, ouvrir une page, naviguer, snapshot (lire la page), click, type, key, scroll, mouse, screenshot, look (un modèle de vision décrit la page ou répond à la question donnée dans text), logs, focus ou close."
+          "description": "Que faire : lister les vues, ouvrir une page, naviguer, snapshot (lire la page), click, type, key, scroll, mouse, screenshot, look (un modèle de vision décrit la page ou répond à la question donnée dans text), logs, login (se connecter avec un mot de passe importé dans Studio), focus ou close."
         },
         "view": {
           "name": "Vue",
@@ -207,6 +207,10 @@
         "grid": {
           "name": "Grille",
           "description": "screenshot : dessine une grille graduée en pixels de page."
+        },
+        "username": {
+          "name": "Compte",
+          "description": "login : quel compte enregistré (identifiant) quand le site en a plusieurs."
         }
       }
     }

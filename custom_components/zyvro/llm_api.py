@@ -226,6 +226,7 @@ class BrowserTool(llm.Tool):
             vol.Optional("max_width"): int,
             vol.Optional("image_width"): int,
             vol.Optional("grid"): bool,
+            vol.Optional("username"): str,
             vol.Optional("project"): str,
             vol.Optional("studio"): str,
         }
