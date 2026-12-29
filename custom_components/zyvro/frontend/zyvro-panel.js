@@ -1,6 +1,7 @@
-// Le panneau Zyvro de Home Assistant : un coup d'œil sur le Mac connecté, ses
-// sessions d'agent, le navigateur de Studio, la dernière image regardée par
-// l'assistant et l'activité récente.
+// Le panneau Zyvro de Home Assistant, disposé comme Studio : à gauche le Mac,
+// ses projets ouverts et récents ; au centre le projet choisi, ses agents en
+// onglets, la conversation et le champ de consigne ; à droite la maison
+// (entités, activité, navigateur de Studio, dernière image regardée).
 //
 // Sans étape de construction ni dépendance : un élément personnalisé que Home
 // Assistant monte avec `hass`. L'état arrive par l'abonnement
@@ -13,6 +14,24 @@ const TEXT = {
   fr: {
     title: "Zyvro",
     subtitle: "Studio dans la maison",
+    busy: (n) => (n === 1 ? "1 agent travaille" : `${n} agents travaillent`),
+    agents: (n) => (n === 0 ? "aucun agent" : n === 1 ? "1 agent" : `${n} agents`),
+    noAgent: "aucun agent",
+    recents: "Récents",
+    newProject: "Nouveau projet",
+    projectName: "Nom du projet",
+    create: "Créer",
+    creating: "Création…",
+    createIn: (f) => `Créé dans ${f.replace(/^\/Users\/[^/]+/, "~")}, avec git.`,
+    createNeedsFolder: "Studio crée les projets dans le dossier choisi dans Réglages › Home Assistant › New projects.",
+    createdProject: (n) => `Projet « ${n} » créé et ouvert`,
+    noOpenProject: "Aucun projet ouvert dans Studio.",
+    notOpen: "récent, pas ouvert",
+    newAgentIn: (n) => `Nouvel agent dans ${n}`,
+    newAgentHelp: "Studio ouvre un terminal d'agent dans ce projet et lui envoie la consigne.",
+    recentHelp: "Studio rouvre d'abord ce projet, puis y lance l'agent.",
+    you: "Toi",
+    noMessage: "Pas encore de message dans cette session.",
     macs: (n) => `${n} Mac connectés`,
     shortcut: "⌘/Ctrl + Entrée pour envoyer",
     remove: "Retirer",
@@ -25,7 +44,7 @@ const TEXT = {
     notConfigured: "L'intégration Zyvro Studio n'est pas configurée.",
     sessions: "Sessions d'agent",
     noSessions: "Aucune session ouverte.",
-    projects: "Projets ouverts",
+    projects: "Projets",
     browser: "Navigateur de Studio",
     browserLoad: "Voir les pages ouvertes",
     browserReload: "Actualiser",
@@ -77,6 +96,24 @@ const TEXT = {
   en: {
     title: "Zyvro",
     subtitle: "Studio at home",
+    busy: (n) => (n === 1 ? "1 agent working" : `${n} agents working`),
+    agents: (n) => (n === 0 ? "no agent" : n === 1 ? "1 agent" : `${n} agents`),
+    noAgent: "no agent",
+    recents: "Recent",
+    newProject: "New project",
+    projectName: "Project name",
+    create: "Create",
+    creating: "Creating…",
+    createIn: (f) => `Created in ${f.replace(/^\/Users\/[^/]+/, "~")}, with git.`,
+    createNeedsFolder: "Studio creates projects in the folder chosen in Settings › Home Assistant › New projects.",
+    createdProject: (n) => `Project '${n}' created and opened`,
+    noOpenProject: "No project open in Studio.",
+    notOpen: "recent, not open",
+    newAgentIn: (n) => `New agent in ${n}`,
+    newAgentHelp: "Studio opens an agent terminal in this project and sends it the instruction.",
+    recentHelp: "Studio reopens this project first, then starts the agent there.",
+    you: "You",
+    noMessage: "No message in this session yet.",
     macs: (n) => `${n} Macs connected`,
     shortcut: "⌘/Ctrl + Enter to send",
     remove: "Remove",
@@ -89,7 +126,7 @@ const TEXT = {
     notConfigured: "The Zyvro Studio integration is not set up.",
     sessions: "Agent sessions",
     noSessions: "No session open.",
-    projects: "Open projects",
+    projects: "Projects",
     browser: "Studio's browser",
     browserLoad: "Show open pages",
     browserReload: "Refresh",
@@ -289,6 +326,115 @@ const STYLE = `
   img.shot { width: 100%; border-radius: 10px; border: 1px solid hsl(var(--border)); display: block; margin-bottom: 12px; }
   .qa { font-size: 13px; white-space: pre-wrap; word-break: break-word; display: grid; gap: 8px; }
   .qa b { font-weight: 600; color: hsl(var(--muted)); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; display: block; margin-bottom: 2px; }
+  /* La disposition de Studio : projets | agents en onglets | la maison. */
+  .wrap { max-width: 1600px; padding: 20px; }
+  .layout { display: grid; gap: 18px; grid-template-columns: 270px minmax(0, 1fr) 330px; align-items: start; }
+  .side, .extras { display: grid; gap: 18px; min-width: 0; position: sticky; top: 76px; }
+  .extras { max-height: calc(100vh - 96px); overflow-y: auto; scrollbar-width: none; }
+  .main { min-width: 0; }
+  @media (max-width: 1280px) { .layout { grid-template-columns: 250px minmax(0, 1fr); } .extras { grid-column: 1 / -1; position: static; max-height: none; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; } }
+  @media (max-width: 820px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
+
+  .side-card { padding: 12px 8px; }
+  .macrow { display: flex; align-items: center; gap: 10px; padding: 2px 6px 12px; min-width: 0; }
+  .macrow .badge { width: 36px; height: 36px; border-radius: 10px; }
+  .macrow .badge svg.i { width: 18px; height: 18px; }
+  .macrow .info { min-width: 0; flex: 1; }
+  .mname { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .macrow .meta { font-size: 11.5px; }
+  .help { padding: 0 6px 4px; }
+  .shead { display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 8px 6px; border: 0; border-top: 1px solid hsl(var(--border)); border-radius: 0; background: none;
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: hsl(var(--muted)); }
+  .shead .grow { flex: 1; }
+  .shead.toggle { cursor: pointer; margin-top: 6px; }
+  .shead.toggle:hover { color: hsl(var(--fg)); background: none; }
+  .shead.toggle svg.i { width: 12px; height: 12px; }
+  .shead .count { font-weight: 500; letter-spacing: 0; }
+  .iconbtn { padding: 4px; border-radius: 6px; background: none; border: 0; color: hsl(var(--muted)); }
+  .iconbtn:hover { background: rgba(255,255,255,.08); color: hsl(var(--fg)); }
+  .iconbtn svg.i { width: 14px; height: 14px; }
+  .plist { display: grid; gap: 1px; }
+  .prow { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: hsl(var(--muted)); font-weight: 400; }
+  .prow:hover { background: rgba(255,255,255,.05); color: hsl(var(--fg)); border: 0; }
+  .prow.active { background: rgba(255,255,255,.09); color: hsl(var(--fg)); }
+  .prow.active::before { content: ""; position: absolute; left: -2px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: hsl(var(--primary)); }
+  .prow.recent .picon { opacity: .75; }
+  .ptext { min-width: 0; flex: 1; display: grid; }
+  .pname { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+  .prow.active .pname { font-weight: 600; }
+  .psub { font-size: 11.5px; color: hsl(var(--muted) / .85); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pcount { font-size: 11px; color: hsl(243 90% 76%); }
+  .picon { display: inline-grid; place-items: center; flex: none; border-radius: 8px; color: #fff; font-weight: 700; letter-spacing: -.02em; }
+  .sdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: hsl(var(--muted) / .5); }
+  .sdot.working { background: hsl(var(--primary)); animation: pulse 1.4s ease-in-out infinite; }
+  .sdot.waiting { background: hsl(var(--warn)); box-shadow: 0 0 0 3px hsl(var(--warn) / .2); }
+  .create { display: flex; gap: 6px; padding: 2px 6px 4px; }
+  .create input { flex: 1; min-width: 0; font: inherit; font-size: 13px; color: hsl(var(--fg)); background: hsl(var(--bg) / .6); border: 1px solid hsl(var(--input)); border-radius: 8px; padding: 6px 9px; outline: 0; }
+  .create input:focus { border-color: hsl(var(--primary) / .7); box-shadow: 0 0 0 3px hsl(var(--primary) / .18); }
+  .create button { padding: 6px 10px; }
+  .tiny-note { font-size: 11.5px; padding: 2px 8px 8px; }
+
+  .work { padding: 0; overflow: hidden; }
+  .phead { display: flex; align-items: center; gap: 14px; padding: 18px 20px 14px; min-width: 0; }
+  .phead .info { min-width: 0; }
+  h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid hsl(var(--border)); overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; max-width: 230px; padding: 9px 12px 11px; border: 0; border-radius: 8px 8px 0 0; background: none; color: hsl(var(--muted)); font-weight: 500; }
+  .tab:hover { background: rgba(255,255,255,.04); color: hsl(var(--fg)); border: 0; }
+  .tab.active { color: hsl(var(--fg)); background: rgba(255,255,255,.05); }
+  .tab.active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: hsl(var(--primary)); }
+  .tab .tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab .tname:empty { display: none; }
+  .tab.add { color: hsl(var(--muted)); }
+  .mini { width: 18px; height: 18px; border-radius: 5px; flex: none; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 700; color: #fff; text-transform: uppercase; }
+  .pane { padding: 18px 20px 20px; }
+  .ahead { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .ahead .info { min-width: 0; flex: 1; }
+  .aname { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .convo { display: grid; gap: 12px; margin-top: 16px; }
+  .bubble { max-width: 88%; padding: 10px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow-y: auto; }
+  .bubble .who { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: hsl(var(--muted)); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .06em; white-space: normal; }
+  .bubble.me { justify-self: end; background: hsl(var(--primary) / .16); border: 1px solid hsl(var(--primary) / .3); border-bottom-right-radius: 4px; }
+  .bubble.agent { justify-self: start; background: rgba(255,255,255,.03); border: 1px solid hsl(var(--border)); border-bottom-left-radius: 4px; color: hsl(0 0% 88%); }
+  .bubble code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: rgba(255,255,255,.07); border-radius: 5px; padding: 1px 5px; }
+  .typing { display: flex; align-items: center; gap: 4px; font-size: 12px; color: hsl(var(--muted)); padding-left: 4px; }
+  .typing span { width: 5px; height: 5px; border-radius: 50%; background: hsl(var(--primary)); animation: blink 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; margin-right: 6px; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  .newagent { display: grid; gap: 14px; }
+  .newagent .compose { margin-top: 0; }
+  .nhead { display: flex; gap: 12px; align-items: flex-start; }
+  .nhead > svg.i { width: 20px; height: 20px; margin-top: 2px; color: hsl(243 90% 76%); }
+  .hero { text-align: center; padding: 56px 24px; display: grid; justify-items: center; gap: 10px; }
+  .hero p { max-width: 460px; margin: 0; }
+  .badge.big { width: 56px; height: 56px; border-radius: 16px; }
+  .pill.slim { padding: 2px 8px; }
+  .summary { min-width: 0; display: flex; }
+  .summary .pill { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+  /* Téléphone : les projets deviennent une rangée qui défile, comme des
+     onglets, pour que l'agent choisi soit visible sans faire défiler la page. */
+  @media (max-width: 820px) {
+    .top { padding-right: 12px; }
+    .top .sub { display: none; }
+    .wrap { padding: 12px; }
+    .layout { gap: 12px; }
+    .side-card { padding: 10px 6px 8px; }
+    .macrow { padding-bottom: 8px; }
+    .plist { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 4px 4px; }
+    .plist::-webkit-scrollbar { display: none; }
+    .prow { width: auto; flex: none; max-width: 200px; padding: 6px 10px 6px 6px; border: 1px solid hsl(var(--border)); }
+    .prow.active { border-color: hsl(var(--primary) / .6); }
+    .prow.active::before { display: none; }
+    .prow .psub { display: none; }
+    .prow .picon { width: 22px !important; height: 22px !important; font-size: 9px !important; border-radius: 6px; }
+    .shead { padding-top: 8px; }
+    .phead { padding: 14px 14px 10px; }
+    .pane { padding: 14px; }
+    .tabs { padding: 0 6px; }
+    .bubble { max-width: 100%; }
+  }
 `
 
 // Les icônes, tracées comme celles de Studio (lucide).
@@ -305,6 +451,9 @@ const PATHS = {
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
   hand: '<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
 }
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`
@@ -323,6 +472,51 @@ const HARNESSES = ["claude", "codex", "qwen", "mimo", "gemini", "copilot", "open
 const MAX_FILE = 20 * 1024 * 1024
 const MAX_TOTAL = 40 * 1024 * 1024
 
+// L'icône générée d'un projet, la même que dans Studio (shared/projectIcon.ts) :
+// deux lettres sur une couleur tirée du chemin. Ici on n'a souvent que le nom
+// (l'état de Studio donne les noms des projets ouverts) : la couleur vient du
+// chemin quand on le connaît, sinon du nom.
+function fnv(text) {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return h >>> 0
+}
+function projectLetters(name) {
+  const parts = String(name).replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  if (parts.length === 0) return "?"
+  if (parts.length === 1) {
+    const [a, b] = [...parts[0]]
+    return (a + (b ?? "")).toUpperCase()
+  }
+  return ([...parts[0]][0] + [...parts[1]][0]).toUpperCase()
+}
+function projectIcon(name, path, size = 30) {
+  const h = fnv(path || name)
+  const bg = `hsl(${h % 360} ${55 + ((h >>> 9) % 15)}% ${38 + ((h >>> 17) % 8)}%)`
+  return `<span class="picon" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:${bg}">${esc(projectLetters(name))}</span>`
+}
+// Le dossier qui contient le projet, en deux segments (comme ProjectsPanel).
+const parentHint = (dir) => {
+  const parts = String(dir || "").replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean)
+  parts.pop()
+  return parts.slice(-2).join("/")
+}
+// « Zyvro Studio (MacBook-Pro-de-Jeremy-3) » → « MacBook-Pro-de-Jeremy-3 ».
+const macName = (name) => String(name || "").replace(/^Zyvro Studio\s*\((.*)\)$/i, "$1").replace(/^Zyvro Studio\s+/i, "") || name
+// Le texte d'un agent arrive en Markdown : on rend le gras et le code en ligne,
+// le reste reste du texte (échappé d'abord, donc rien d'autre ne passe).
+const md = (text) =>
+  esc(text)
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+// Une notification de tâche de fond n'est pas une consigne de quelqu'un.
+const isPrompt = (text) => !!text && !/^\s*<task-notification>/.test(text)
+
+const STATE_RANK = { waiting: 0, working: 1, idle: 2, unknown: 3 }
+
 class ZyvroPanel extends HTMLElement {
   constructor() {
     super()
@@ -335,13 +529,19 @@ class ZyvroPanel extends HTMLElement {
     // Ce que la personne écrit ne doit pas disparaître quand un nouvel état
     // redessine le panneau (une session voisine qui finit son tour) : les
     // brouillons, les fichiers choisis et l'état d'envoi vivent ici, pas dans
-    // le DOM. Clé : l'id de la session, ou "new" pour le nouvel agent.
+    // le DOM. Clé : l'id de la session, ou "new:<projet>" pour un nouvel agent.
     this._drafts = new Map()
     this._files = new Map()
     this._sending = new Set()
     this._notes = new Map() // clé -> { ok, text }
-    this._projects = null
-    this._newProject = ""
+    // Ce qui est choisi, comme dans Studio : un projet à gauche, un onglet
+    // d'agent en haut. Clé de projet : "<id du Mac>::<nom>".
+    this._project = null
+    this._tab = new Map() // clé de projet -> id de session ou "new"
+    this._known = null // réponse de zyvro/panel/projects (chemins, récents)
+    this._knownSig = ""
+    this._showRecent = true
+    this._creating = false
     this._newHarness = ""
     this._entitySig = ""
     this._entityValues = new Map()
@@ -350,9 +550,7 @@ class ZyvroPanel extends HTMLElement {
   set hass(hass) {
     const first = !this._hass
     this._hass = hass
-    if (this._menu) {
-      this._menu.hass = hass
-    }
+    if (this._menu) this._menu.hass = hass
     if (first) {
       this._subscribe()
       this._render()
@@ -364,15 +562,6 @@ class ZyvroPanel extends HTMLElement {
       .map((e) => `${e.entity_id}=${e.state}`)
       .join("|")
     if (sig !== this._entitySig) this._render()
-  }
-
-  _zyvroEntities() {
-    const hass = this._hass
-    if (!hass) return []
-    const reg = hass.entities || {}
-    return Object.values(hass.states)
-      .filter((st) => reg[st.entity_id]?.platform === "zyvro")
-      .sort((a, b) => a.entity_id.localeCompare(b.entity_id))
   }
 
   set narrow(narrow) {
@@ -402,12 +591,22 @@ class ZyvroPanel extends HTMLElement {
     return TEXT[lang] || TEXT.en
   }
 
+  _zyvroEntities() {
+    const hass = this._hass
+    if (!hass) return []
+    const reg = hass.entities || {}
+    return Object.values(hass.states)
+      .filter((st) => reg[st.entity_id]?.platform === "zyvro")
+      .sort((a, b) => a.entity_id.localeCompare(b.entity_id))
+  }
+
   _subscribe() {
     if (this._unsub || !this._hass) return
     this._unsub = this._hass.connection.subscribeMessage(
       (state) => {
         this._state = state
         this._resolveImage()
+        this._maybeLoadProjects()
         this._render()
       },
       { type: "zyvro/panel/subscribe" }
@@ -417,6 +616,30 @@ class ZyvroPanel extends HTMLElement {
       this._state = { configured: false, error: err?.message || String(err) }
       this._render()
     })
+  }
+
+  // Les chemins et les projets récents ne sont pas dans l'état poussé : on les
+  // demande à Studio à l'ouverture, puis chaque fois que la liste des projets
+  // ouverts change (un projet ouvert ou fermé sur le Mac).
+  _maybeLoadProjects() {
+    const online = (this._state?.studios || []).filter((st) => st.connected)
+    const sig = online.map((st) => `${st.id}:${(st.projects || []).join(",")}`).join("|")
+    if (sig === this._knownSig) return
+    this._knownSig = sig
+    if (online.length) this._loadProjects(online)
+  }
+
+  async _loadProjects(online) {
+    const known = {}
+    for (const st of online) {
+      try {
+        known[st.id] = await this._hass.callWS({ type: "zyvro/panel/projects", studio_id: st.id })
+      } catch (err) {
+        known[st.id] = { error: err?.message || String(err) }
+      }
+    }
+    this._known = known
+    this._render()
   }
 
   // Une image de `look` est dans le dossier média de Home Assistant, qui
@@ -456,6 +679,32 @@ class ZyvroPanel extends HTMLElement {
     return Number.isNaN(ms) ? "" : this._ago(ms / 1000)
   }
 
+  // Les projets, Mac par Mac : les ouverts (avec leurs agents), puis les
+  // récents qui ne sont pas ouverts.
+  _projects(online) {
+    const out = []
+    for (const st of online) {
+      const known = this._known?.[st.id] || {}
+      const paths = new Map((known.open || []).map((p) => [p.name, p.path]))
+      const names = [...(st.projects || [])]
+      // Une session dans un projet que la liste n'a pas (fenêtre en cours
+      // d'ouverture) : on le montre quand même.
+      for (const se of st.sessions) if (se.project && !names.includes(se.project)) names.push(se.project)
+      for (const name of names) {
+        const sessions = st.sessions
+          .filter((se) => se.project === name)
+          .sort((a, b) => (STATE_RANK[a.state] ?? 9) - (STATE_RANK[b.state] ?? 9) || String(b.updated_at || "").localeCompare(String(a.updated_at || "")))
+        out.push({ key: `${st.id}::${name}`, studio: st, name, path: paths.get(name) || "", open: true, sessions })
+      }
+      for (const p of known.recent || []) {
+        if (names.includes(p.name) && paths.get(p.name) === p.path) continue
+        if (names.includes(p.name) && !paths.size) continue
+        out.push({ key: `${st.id}::recent::${p.path}`, studio: st, name: p.name, path: p.path, open: false, sessions: [], openedAt: p.opened_at })
+      }
+    }
+    return out
+  }
+
   _render() {
     const t = this.t
     const root = this.shadowRoot
@@ -482,48 +731,93 @@ class ZyvroPanel extends HTMLElement {
     }
     const studios = s.studios || []
     const online = studios.filter((st) => st.connected)
+    const busy = online.flatMap((st) => st.sessions).filter((se) => se.state === "working").length
     summary.innerHTML = online.length
-      ? `<span class="pill on"><span class="d"></span>${esc(online.length === 1 ? online[0].name : t.macs(online.length))}</span>`
+      ? `<span class="pill on"><span class="d"></span>${esc(online.length === 1 ? macName(online[0].name) : t.macs(online.length))}${busy ? ` · ${esc(t.busy(busy))}` : ""}</span>`
       : `<span class="pill off"><span class="d"></span>${esc(t.none)}</span>`
+
+    const projects = this._projects(online)
+    // Le projet choisi : celui d'avant s'il existe encore, sinon le premier qui
+    // a un agent qui attend ou travaille, sinon le premier ouvert.
+    if (!projects.some((p) => p.key === this._project)) {
+      const pick = projects.find((p) => p.sessions.some((se) => se.state === "waiting")) || projects.find((p) => p.sessions.some((se) => se.state === "working")) || projects.find((p) => p.open) || projects[0]
+      this._project = pick?.key ?? null
+    }
+    const current = projects.find((p) => p.key === this._project) || null
+
     // Le champ où l'on écrit garde le curseur à travers le redessin.
     const active = root.activeElement
     const focusKey = active?.dataset?.draft ?? null
     const selection = focusKey !== null ? [active.selectionStart, active.selectionEnd] : null
-    wrap.innerHTML = `
-      ${this._statusCard(studios, online)}
-      <div class="cols">
-        <div class="col">${this._sessionsCard(online)}${this._activityCard(s.activity || [])}</div>
-        <div class="col">${this._newAgentCard(online)}${this._entitiesCard(online)}${this._browserCard(online)}${this._imageCard(s.last_image)}</div>
+    wrap.innerHTML = `<div class="layout">
+        <aside class="side">${this._sidebar(studios, online, projects)}</aside>
+        <main class="main">${this._workspace(online, current)}</main>
+        <aside class="extras">${this._entitiesCard()}${this._activityCard(s.activity || [])}${this._browserCard(online)}${this._imageCard(s.last_image)}</aside>
       </div>`
-    for (const btn of wrap.querySelectorAll("button[data-views]")) {
-      btn.addEventListener("click", () => this._loadViews(btn.dataset.views))
-    }
-    this._wire(wrap, online)
+    this._wire(wrap, online, projects)
     if (focusKey !== null) {
       const el = wrap.querySelector(`[data-draft="${CSS.escape(focusKey)}"]`)
       if (el) {
         el.focus()
-        if (selection) el.setSelectionRange(selection[0], selection[1])
+        if (selection && el.setSelectionRange) el.setSelectionRange(selection[0], selection[1])
       }
     }
   }
 
-  _wire(wrap, online) {
+  _wire(wrap, online, projects) {
+    for (const btn of wrap.querySelectorAll("button[data-views]")) {
+      btn.addEventListener("click", () => this._loadViews(btn.dataset.views))
+    }
+    for (const row of wrap.querySelectorAll("[data-project]")) {
+      row.addEventListener("click", () => {
+        this._project = row.dataset.project
+        this._render()
+      })
+    }
+    for (const tab of wrap.querySelectorAll("[data-tab]")) {
+      tab.addEventListener("click", () => {
+        this._tab.set(this._project, tab.dataset.tab)
+        this._render()
+      })
+    }
+    wrap.querySelector("[data-toggle-recent]")?.addEventListener("click", () => {
+      this._showRecent = !this._showRecent
+      this._render()
+    })
+    wrap.querySelector("[data-new-project-toggle]")?.addEventListener("click", () => {
+      this._creating = !this._creating
+      this._notes.delete("create")
+      this._render()
+      if (this._creating) this.shadowRoot.querySelector('[data-draft="create"]')?.focus()
+    })
+    const createInput = wrap.querySelector('input[data-draft="create"]')
+    if (createInput) {
+      createInput.addEventListener("input", () => this._drafts.set("create", createInput.value))
+      createInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault()
+          this._create(online)
+        } else if (ev.key === "Escape") {
+          this._creating = false
+          this._render()
+        }
+      })
+    }
+    wrap.querySelector("button[data-create]")?.addEventListener("click", () => this._create(online))
     for (const area of wrap.querySelectorAll("textarea[data-draft]")) {
       area.addEventListener("input", () => this._drafts.set(area.dataset.draft, area.value))
       area.addEventListener("keydown", (ev) => {
         // ⌘/Ctrl + Entrée envoie ; Entrée seule fait un saut de ligne.
         if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
           ev.preventDefault()
-          this._send(area.dataset.draft, online)
+          this._send(area.dataset.draft, online, projects)
         }
       })
     }
     for (const input of wrap.querySelectorAll("input[type=file][data-files]")) {
       input.addEventListener("change", () => {
         const key = input.dataset.files
-        const list = [...(this._files.get(key) || []), ...input.files]
-        this._files.set(key, list)
+        this._files.set(key, [...(this._files.get(key) || []), ...input.files])
         this._notes.delete(key)
         this._render()
       })
@@ -540,32 +834,23 @@ class ZyvroPanel extends HTMLElement {
       })
     }
     for (const btn of wrap.querySelectorAll("button[data-send]")) {
-      btn.addEventListener("click", () => this._send(btn.dataset.send, online))
+      btn.addEventListener("click", () => this._send(btn.dataset.send, online, projects))
     }
-    wrap.querySelector("button[data-projects]")?.addEventListener("click", () => this._loadProjects(online))
-    const project = wrap.querySelector("select[data-new-project]")
-    project?.addEventListener("change", () => (this._newProject = project.value))
     const harness = wrap.querySelector("select[data-new-harness]")
     harness?.addEventListener("change", () => (this._newHarness = harness.value))
   }
 
-  async _loadProjects(online) {
-    try {
-      const res = await this._hass.callWS({ type: "zyvro/panel/projects", ...(online[0] ? { studio_id: online[0].id } : {}) })
-      const open = (res?.open || []).map((p) => ({ ...p, recent: false }))
-      const recent = (res?.recent || []).map((p) => ({ ...p, recent: true }))
-      this._projects = [...open, ...recent]
-      this._notes.delete("new")
-    } catch (err) {
-      this._notes.set("new", { ok: false, text: err?.message || String(err) })
-    }
-    this._render()
+  async _post(form) {
+    const res = await this._hass.fetchWithAuth("/api/zyvro/panel/send", { method: "POST", body: form })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body?.message || `HTTP ${res.status}`)
+    return body.result || {}
   }
 
   // Envoyer : une consigne à une session (clé = son id) ou un nouvel agent
-  // (clé "new"). En multipart vers la route HTTP de l'intégration — le
-  // websocket de Home Assistant refuse les messages de plus de 4 Mo.
-  async _send(key, online) {
+  // (clé "new:<projet>"). En multipart vers la route HTTP de l'intégration —
+  // le websocket de Home Assistant refuse les messages de plus de 4 Mo.
+  async _send(key, online, projects) {
     if (this._sending.has(key)) return
     const t = this.t
     const text = (this._drafts.get(key) || "").trim()
@@ -577,12 +862,16 @@ class ZyvroPanel extends HTMLElement {
       return
     }
     const form = new FormData()
-    if (key === "new") {
-      const project = this._newProject || this._projects?.[0]?.path || online[0]?.projects?.[0] || ""
+    const fresh = key.startsWith("new:")
+    if (fresh) {
+      const project = projects.find((p) => p.key === key.slice(4))
+      if (!project) return
       form.append("action", "start")
-      form.append("project", project)
+      // Le chemin quand on le connaît (un récent n'a que lui), sinon le nom
+      // d'un projet ouvert, que Studio reconnaît aussi.
+      form.append("project", project.path || project.name)
+      form.append("studio_id", project.studio.id)
       if (this._newHarness) form.append("harness", this._newHarness)
-      if (online[0]) form.append("studio_id", online[0].id)
     } else {
       if (!text && files.length === 0) return
       const studio = online.find((st) => st.sessions.some((se) => se.session_id === key))
@@ -596,13 +885,12 @@ class ZyvroPanel extends HTMLElement {
     this._notes.delete(key)
     this._render()
     try {
-      const res = await this._hass.fetchWithAuth("/api/zyvro/panel/send", { method: "POST", body: form })
-      const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(body?.message || `HTTP ${res.status}`)
+      const result = await this._post(form)
       this._drafts.delete(key)
       this._files.delete(key)
-      const result = body.result || {}
-      this._notes.set(key, { ok: true, text: key === "new" ? t.started(result.name) : t.sent })
+      this._notes.set(key, { ok: true, text: fresh ? t.started(result.name) : t.sent })
+      // Le nouvel agent arrive par l'état poussé : on ouvrira son onglet.
+      if (fresh && result.session_id) this._tab.set(key.slice(4), result.session_id)
     } catch (err) {
       this._notes.set(key, { ok: false, text: err?.message || String(err) })
     } finally {
@@ -611,17 +899,152 @@ class ZyvroPanel extends HTMLElement {
     }
   }
 
+  async _create(online) {
+    const t = this.t
+    const name = (this._drafts.get("create") || "").trim()
+    if (!name || this._sending.has("create")) return
+    const form = new FormData()
+    form.append("action", "create")
+    form.append("name", name)
+    if (online[0]) form.append("studio_id", online[0].id)
+    this._sending.add("create")
+    this._render()
+    try {
+      const result = await this._post(form)
+      this._drafts.delete("create")
+      this._creating = false
+      this._notes.set("create", { ok: true, text: t.createdProject(result.name || name) })
+      // Studio l'ouvre : il arrive dans la liste au prochain état, on le choisit.
+      if (online[0]) {
+        const key = `${online[0].id}::${result.name || name}`
+        this._project = key
+        this._tab.set(key, "new")
+      }
+    } catch (err) {
+      this._notes.set("create", { ok: false, text: err?.message || String(err) })
+    } finally {
+      this._sending.delete("create")
+      this._render()
+    }
+  }
+
+  // ——— Colonne de gauche : le Mac, les projets ouverts, les récents ———
+
+  _sidebar(studios, online, projects) {
+    const t = this.t
+    const macs = studios.length
+      ? studios
+          .map(
+            (st) => `<div class="macrow"><span class="badge${st.connected ? " on" : ""}">${icon("laptop")}</span><div class="info">
+            <div class="mname" title="${esc(st.name)}">${esc(macName(st.name))}</div>
+            <div class="meta"><span>${esc(st.connected ? t.connectedAgo(this._ago(st.since)) : t.seenAgo(this._ago(st.since)))}</span>${st.version ? `<span>${esc(st.version.replace(/^0\.1\.0-/, ""))}</span>` : ""}</div></div></div>`
+          )
+          .join("")
+      : `<div class="macrow"><span class="badge">${icon("laptop")}</span><div class="info"><div class="mname">${esc(t.none)}</div></div></div>`
+    const help = online.length === 0 ? `<div class="muted help">${esc(t.noneHelp)}</div>` : ""
+    if (online.length === 0) return `<div class="card side-card">${macs}${help}</div>`
+
+    const many = online.length > 1
+    const open = projects.filter((p) => p.open)
+    const recent = projects.filter((p) => !p.open)
+    const row = (p) => {
+      const working = p.sessions.filter((se) => se.state === "working").length
+      const waiting = p.sessions.filter((se) => se.state === "waiting").length
+      const sub = p.open
+        ? [p.sessions.length ? t.agents(p.sessions.length) : t.noAgent, many && macName(p.studio.name)].filter(Boolean).join(" · ")
+        : [parentHint(p.path), this._agoIso(p.openedAt)].filter(Boolean).join(" · ")
+      const dot = waiting ? `<span class="sdot waiting" title="${esc(t.states.waiting)}"></span>` : working ? `<span class="sdot working" title="${esc(t.states.working)}"></span>` : ""
+      return `<button class="prow${p.key === this._project ? " active" : ""}${p.open ? "" : " recent"}" data-project="${esc(p.key)}" title="${esc(p.path || p.name)}">
+        ${projectIcon(p.name, p.path, 28)}
+        <span class="ptext"><span class="pname">${esc(p.name)}</span><span class="psub">${esc(sub)}</span></span>
+        ${dot}${working > 1 ? `<span class="pcount">${working}</span>` : ""}
+      </button>`
+    }
+    const createNote = this._notes.get("create")
+    const folder = Object.values(this._known || {}).find((k) => k?.new_projects_folder)?.new_projects_folder
+    const create = this._creating
+      ? `<div class="create"><input data-draft="create" placeholder="${esc(t.projectName)}" value="${esc(this._drafts.get("create") || "")}" maxlength="60" spellcheck="false">
+          <button class="primary" data-create ${this._sending.has("create") ? "disabled" : ""}>${esc(this._sending.has("create") ? t.creating : t.create)}</button></div>
+          <div class="muted tiny-note">${esc(folder ? t.createIn(folder) : t.createNeedsFolder)}</div>`
+      : ""
+    return `<div class="card side-card">
+      ${macs}
+      <div class="shead"><span>${esc(t.projects)}</span><span class="grow"></span>
+        <button class="iconbtn" data-new-project-toggle title="${esc(t.newProject)}">${icon(this._creating ? "x" : "plus")}</button></div>
+      ${create}${createNote ? `<div class="${createNote.ok ? "ok" : "err"} tiny-note">${esc(createNote.text)}</div>` : ""}
+      <div class="plist">${open.length ? open.map(row).join("") : `<div class="muted tiny-note">${esc(t.noOpenProject)}</div>`}</div>
+      ${
+        recent.length
+          ? `<button class="shead toggle" data-toggle-recent>${icon(this._showRecent ? "down" : "right")}<span>${esc(t.recents)}</span><span class="count">${recent.length}</span></button>
+             ${this._showRecent ? `<div class="plist">${recent.map(row).join("")}</div>` : ""}`
+          : ""
+      }
+    </div>`
+  }
+
+  // ——— Au centre : le projet choisi, ses agents en onglets ———
+
+  _workspace(online, project) {
+    const t = this.t
+    if (online.length === 0) {
+      return `<div class="card hero"><span class="badge big">${icon("laptop")}</span><h1>${esc(t.none)}</h1><p class="muted">${esc(t.noneHelp)}</p></div>`
+    }
+    if (!project) return `<div class="card hero"><span class="badge big">${icon("folder")}</span><h1>${esc(t.noOpenProject)}</h1></div>`
+    const sessions = project.sessions
+    let tab = this._tab.get(project.key)
+    if (tab !== "new" && !sessions.some((se) => se.session_id === tab)) tab = sessions[0]?.session_id || "new"
+    const tabs = sessions
+      .map(
+        (se) => `<button class="tab${se.session_id === tab ? " active" : ""}" data-tab="${esc(se.session_id)}" title="${esc(se.name)}">
+          <span class="sdot ${esc(se.state)}"></span><span class="mini" style="${avatarStyle(se.harness)}">${esc((se.harness || "?").slice(0, 1))}</span><span class="tname">${esc(se.name)}</span></button>`
+      )
+      .join("")
+    const head = `<div class="phead">${projectIcon(project.name, project.path, 40)}<div class="info">
+        <h1>${esc(project.name)}</h1>
+        <div class="meta">${project.path ? `<span title="${esc(project.path)}">${esc(project.path.replace(/^\/Users\/[^/]+/, "~"))}</span>` : ""}${project.open ? `<span>${esc(t.agents(sessions.length))}</span>` : `<span>${esc(t.notOpen)}</span>`}${online.length > 1 ? `<span>${esc(macName(project.studio.name))}</span>` : ""}</div>
+      </div></div>`
+    const body = tab === "new" ? this._newAgent(project) : this._agent(sessions.find((se) => se.session_id === tab), online.length > 1)
+    return `<div class="card work">${head}
+      <div class="tabs" role="tablist">${tabs}<button class="tab add${tab === "new" ? " active" : ""}" data-tab="new" title="${esc(t.newAgent)}">${icon("plus")}<span class="tname">${esc(sessions.length ? "" : t.newAgent)}</span></button></div>
+      <div class="pane">${body}</div>
+    </div>`
+  }
+
+  _agent(se) {
+    const t = this.t
+    const meta = [se.harness + (se.model ? ` · ${se.model}` : ""), se.background_tasks > 0 && t.background(se.background_tasks), this._agoIso(se.updated_at)].filter(Boolean)
+    const asked = isPrompt(se.last_user_message) ? `<div class="bubble me"><div class="who">${esc(t.you)}</div>${md(se.last_user_message)}</div>` : ""
+    const said = se.last_agent_message
+      ? `<div class="bubble agent"><div class="who"><span class="mini" style="${avatarStyle(se.harness)}">${esc((se.harness || "?").slice(0, 1))}</span>${esc(se.harness)}</div>${md(se.last_agent_message)}</div>`
+      : ""
+    const working = se.state === "working" ? `<div class="typing"><span></span><span></span><span></span>${esc(t.states.working)}…</div>` : ""
+    return `<div class="ahead"><div class="info"><div class="aname">${esc(se.name)}</div><div class="meta">${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div></div>
+        <span class="pill ${esc(se.state)}"><span class="d"></span>${esc(t.states[se.state] || se.state)}</span></div>
+      <div class="convo">${asked}${said}${working}${asked || said || working ? "" : `<div class="empty">${esc(t.noMessage)}</div>`}</div>
+      ${se.state === "waiting" ? `<div class="wait">${icon("hand")}<span>${esc(t.waitingNoPrompt)}</span></div>` : this._composer(se.session_id, t.placeholder, t.send, false)}`
+  }
+
+  _newAgent(project) {
+    const t = this.t
+    const key = `new:${project.key}`
+    const harnesses = [`<option value="">${esc(t.harnessDefault)}</option>`, ...HARNESSES.map((h) => `<option value="${h}" ${h === this._newHarness ? "selected" : ""}>${h}</option>`)].join("")
+    return `<div class="newagent">
+        <div class="nhead">${icon("sparkles")}<div><div class="aname">${esc(t.newAgentIn(project.name))}</div>
+          <div class="muted">${esc(project.open ? t.newAgentHelp : t.recentHelp)}</div></div></div>
+        <label class="field">${esc(t.harness)}<select data-new-harness>${harnesses}</select></label>
+        ${this._composer(key, t.firstPrompt, t.start, false)}
+      </div>`
+  }
+
   _composer(key, placeholder, sendLabel, disabled) {
     const t = this.t
     const files = this._files.get(key) || []
     const sending = this._sending.has(key)
     const note = this._notes.get(key)
     const chips = files.map((f, i) => `<span class="chip file" data-key="${esc(key)}" data-index="${i}" title="${esc(t.remove)}">${icon("clip")}${esc(f.name)}${icon("x")}</span>`).join("")
-    const status = note
-      ? `<span class="note ${note.ok ? "ok" : "err"}">${esc(note.text)}</span>`
-      : `<span class="kbd">${esc(t.shortcut)}</span>`
+    const status = note ? `<span class="note ${note.ok ? "ok" : "err"}">${esc(note.text)}</span>` : `<span class="kbd">${esc(t.shortcut)}</span>`
     return `<div class="compose">
-      <textarea rows="2" data-draft="${esc(key)}" placeholder="${esc(placeholder)}" ${disabled ? "disabled" : ""}>${esc(this._drafts.get(key) || "")}</textarea>
+      <textarea rows="3" data-draft="${esc(key)}" placeholder="${esc(placeholder)}" ${disabled ? "disabled" : ""}>${esc(this._drafts.get(key) || "")}</textarea>
       ${chips ? `<div class="chips">${chips}</div>` : ""}
       <div class="bar">
         <input type="file" multiple data-files="${esc(key)}">
@@ -632,113 +1055,48 @@ class ZyvroPanel extends HTMLElement {
     </div>`
   }
 
+  // ——— À droite : la maison ———
+
   _head(iconName, title, extra = "") {
     return `<div class="head"><span class="ico">${icon(iconName)}</span><h2>${esc(title)}</h2><span class="grow"></span>${extra}</div>`
   }
 
-  _newAgentCard(online) {
-    const t = this.t
-    if (online.length === 0) return ""
-    const projects = this._projects
-    const options = projects
-      ? projects.map((p) => `<option value="${esc(p.path)}" ${p.path === this._newProject ? "selected" : ""}>${esc(p.name || p.path)}${p.recent ? ` · ${esc(t.recent)}` : ""}</option>`).join("")
-      : (online[0].projects || []).map((p) => `<option value="${esc(p)}" ${p === this._newProject ? "selected" : ""}>${esc(p)}</option>`).join("")
-    const harnesses = [`<option value="">${esc(t.harnessDefault)}</option>`, ...HARNESSES.map((h) => `<option value="${h}" ${h === this._newHarness ? "selected" : ""}>${h}</option>`)].join("")
-    return `<div class="card">${this._head("sparkles", t.newAgent)}
-      <div class="fields">
-        <label class="field full">${esc(t.project)}
-          <span class="pick"><select data-new-project>${options}</select>
-          ${projects ? "" : `<button data-projects title="${esc(t.loadProjects)}">${icon("folder")}${esc(t.more)}</button>`}</span>
-        </label>
-        <label class="field full">${esc(t.harness)}<select data-new-harness>${harnesses}</select></label>
-      </div>
-      ${this._composer("new", t.firstPrompt, t.start, !options)}
-    </div>`
+  // Les noms d'entités commencent tous par « Zyvro Studio <nom du Mac> » : on
+  // retire les mots qu'ils ont tous en commun.
+  _entityNames(entities) {
+    const names = entities.map((e) => String(e.attributes.friendly_name || e.entity_id))
+    if (names.length < 2) return names.map((n) => n.replace(/^Zyvro Studio\s+/i, "") || n)
+    const words = names.map((n) => n.split(/\s+/))
+    let common = 0
+    while (words.every((w) => w.length > common + 1 && w[common].toLowerCase() === words[0][common].toLowerCase())) common++
+    return words.map((w, i) => w.slice(common).join(" ") || names[i])
   }
 
-  // Les noms d'entités répètent « Zyvro Studio <nom du Mac> » : on l'enlève,
-  // la carte d'en-tête le dit déjà.
-  _shortName(name, online) {
-    let out = String(name).replace(/^Zyvro Studio\s+/i, "")
-    for (const st of online) {
-      const mac = String(st.name || "").replace(/^Zyvro Studio\s+/i, "")
-      if (mac && out.toLowerCase().startsWith(mac.toLowerCase())) out = out.slice(mac.length).replace(/^[\s·:–-]+/, "")
-    }
-    return out || name
-  }
-
-  _entitiesCard(online) {
+  _entitiesCard() {
     const t = this.t
     const entities = this._zyvroEntities()
     this._entitySig = entities.map((e) => `${e.entity_id}=${e.state}`).join("|")
+    const names = this._entityNames(entities)
     const body = entities.length
       ? `<div class="list">${entities
-          .map((e) => {
-            const name = e.attributes.friendly_name || e.entity_id
+          .map((e, i) => {
             const value = this._hass.formatEntityState ? this._hass.formatEntityState(e) : e.state
             // Un éclair sur la valeur qui vient de changer : on voit ce qui bouge.
             const changed = this._entityValues.has(e.entity_id) && this._entityValues.get(e.entity_id) !== e.state
             this._entityValues.set(e.entity_id, e.state)
             const live = ["on", "working"].includes(e.state)
-            return `<div class="item" title="${esc(e.entity_id)}"><span class="tiny${live ? " live" : ""}"></span><span class="grow">${esc(this._shortName(name, online))}</span><span class="val${changed ? " flash" : ""}">${esc(value)}</span></div>`
+            return `<div class="item" title="${esc(e.entity_id)}"><span class="tiny${live ? " live" : ""}"></span><span class="grow">${esc(names[i])}</span><span class="val${changed ? " flash" : ""}">${esc(value)}</span></div>`
           })
           .join("")}</div>`
       : `<div class="empty">${esc(t.noEntities)}</div>`
-    return `<div class="card">${this._head("zap", t.entities, `<span class="pill on" style="padding:2px 8px"><span class="d"></span>${esc(t.live)}</span>`)}${body}</div>`
-  }
-
-  _statusCard(studios, online) {
-    const t = this.t
-    const vision = `<span>${esc(t.vision)} : ${esc(this._state.vision_entity || t.visionAuto)}</span>`
-    if (studios.length === 0) {
-      return `<div class="card"><div class="mac"><span class="badge">${icon("laptop")}</span><div class="info">
-        <div class="name">${esc(t.none)}</div><div class="muted" style="margin-top:4px">${esc(t.noneHelp)}</div>
-        <div class="meta" style="margin-top:8px">${vision}</div></div></div></div>`
-    }
-    const rows = studios
-      .map((st) => {
-        const when = st.connected ? t.connectedAgo(this._ago(st.since)) : t.seenAgo(this._ago(st.since))
-        const projects = (st.projects || []).map((p) => `<span class="chip">${icon("folder")}${esc(p)}</span>`).join("")
-        const meta = [st.version && `Studio ${st.version}`, when, st.connected && t.count(st.sessions.length)].filter(Boolean)
-        return `<div class="mac"><span class="badge${st.connected ? " on" : ""}">${icon("laptop")}</span><div class="info">
-          <div class="name">${esc(st.name)}</div>
-          <div class="meta">${meta.map((m) => `<span>${esc(m)}</span>`).join("")}${vision}</div>
-          ${projects ? `<div class="chips">${projects}</div>` : ""}
-        </div><span class="pill ${st.connected ? "on" : "off"}"><span class="d"></span>${esc(st.connected ? t.connected : t.disconnected)}</span></div>`
-      })
-      .join("")
-    const help = online.length === 0 ? `<div class="muted" style="margin-top:12px">${esc(t.noneHelp)}</div>` : ""
-    return `<div class="card">${rows}${help}</div>`
-  }
-
-  _sessionsCard(online) {
-    const t = this.t
-    const many = online.length > 1
-    const sessions = online.flatMap((st) => st.sessions.map((se) => ({ ...se, studio: st.name })))
-    const title = `<div class="section"><h2>${esc(t.sessions)}</h2><span class="count">${sessions.length || ""}</span></div>`
-    if (!sessions.length) return `${title}<div class="empty">${icon("terminal")}<div style="margin-top:6px">${esc(t.noSessions)}</div></div>`
-    return (
-      title +
-      sessions
-        .map((se) => {
-          const meta = [se.project, se.harness + (se.model ? ` · ${se.model}` : ""), se.background_tasks > 0 && t.background(se.background_tasks), many && se.studio, this._agoIso(se.updated_at)].filter(Boolean)
-          return `<div class="card session ${esc(se.state)}">
-          <div class="srow"><span class="avatar" style="${avatarStyle(se.harness)}">${esc((se.harness || "?").slice(0, 1))}</span>
-            <div class="info"><div class="title">${esc(se.name)}</div><div class="meta">${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div></div>
-            <span class="pill ${esc(se.state)}"><span class="d"></span>${esc(t.states[se.state] || se.state)}</span></div>
-          ${se.last_agent_message ? `<div class="msg">${esc(se.last_agent_message)}</div>` : ""}
-          ${se.state === "waiting" ? `<div class="wait">${icon("hand")}<span>${esc(t.waitingNoPrompt)}</span></div>` : this._composer(se.session_id, t.placeholder, t.send, false)}
-        </div>`
-        })
-        .join("")
-    )
+    return `<div class="card">${this._head("zap", t.entities, `<span class="pill on slim"><span class="d"></span>${esc(t.live)}</span>`)}${body}</div>`
   }
 
   _browserCard(online) {
     const t = this.t
     if (online.length === 0) return ""
     const buttons = online
-      .map((st) => `<button data-views="${esc(st.id)}" class="${this._views ? "ghost" : "wide"}" title="${esc(this._views ? t.browserReload : t.browserLoad)}">${icon(this._views ? "refresh" : "eye")}${esc(this._views ? (online.length > 1 ? st.name : "") : t.browserLoad + (online.length > 1 ? ` · ${st.name}` : ""))}</button>`)
+      .map((st) => `<button data-views="${esc(st.id)}" class="${this._views ? "ghost" : "wide"}" title="${esc(this._views ? t.browserReload : t.browserLoad)}">${icon(this._views ? "refresh" : "eye")}${esc(this._views ? (online.length > 1 ? macName(st.name) : "") : t.browserLoad + (online.length > 1 ? ` · ${macName(st.name)}` : ""))}</button>`)
       .join("")
     let list = ""
     if (this._viewsError) list = `<div class="err">${esc(this._viewsError)}</div>`
@@ -762,9 +1120,7 @@ class ZyvroPanel extends HTMLElement {
     if (!image) return `<div class="card">${this._head("eye", t.image)}<div class="empty">${esc(t.noImage)}</div></div>`
     const src = image.media_id ? this._images.get(image.media_id) : image.url
     const pic = src ? `<img class="shot" src="${esc(src)}" alt="">` : ""
-    const qa = image.answer
-      ? `<div class="qa"><div><b>${esc(t.question)}</b>${esc(image.question)}</div><div><b>${esc(t.answer)}</b>${esc(image.answer)}</div></div>`
-      : ""
+    const qa = image.answer ? `<div class="qa"><div><b>${esc(t.question)}</b>${esc(image.question)}</div><div><b>${esc(t.answer)}</b>${esc(image.answer)}</div></div>` : ""
     const meta = [image.page, this._ago(image.at)].filter(Boolean)
     return `<div class="card">${this._head("eye", t.image)}${pic}<div class="meta" style="margin-bottom:10px">${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div>${qa}</div>`
   }
@@ -774,10 +1130,10 @@ class ZyvroPanel extends HTMLElement {
     const many = new Set(activity.map((a) => a.studio).filter(Boolean)).size > 1
     const body = activity.length
       ? `<div class="timeline">${activity
-          .slice(0, 25)
+          .slice(0, 12)
           .map((a) => {
             const say = t.act[a.kind]
-            const text = (many ? `${a.studio} · ` : "") + (say ? say(a) : a.kind)
+            const text = (many ? `${macName(a.studio)} · ` : "") + (say ? say(a) : a.kind)
             return `<div class="ev${a.ok ? "" : " bad"}"><span class="d"></span><span class="txt">${esc(text)}</span><span class="t">${esc(this._ago(a.at))}</span></div>`
           })
           .join("")}</div>`

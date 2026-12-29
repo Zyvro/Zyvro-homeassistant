@@ -196,14 +196,16 @@ def _studio(hub: Any, studio_id: str | None) -> Any:
 
 
 # Les champs texte d'un envoi : courts, sauf la consigne.
-_TEXT_LIMITS = {"action": 20, "session_id": 80, "studio_id": 80, "project": 500, "harness": 40, "name": 60, "text": 20000}
+_TEXT_LIMITS = {"action": 20, "session_id": 80, "studio_id": 80, "project": 500, "harness": 40, "name": 60, "git": 2, "text": 20000}
 
 
 class PanelSendView(HomeAssistantView):
     """Envoyer depuis le panneau : une consigne à une session, ou un nouvel agent.
 
-    multipart/form-data : `action` = prompt | start, puis `session_id` (prompt)
-    ou `project` et `harness` (start), `text`, et zéro ou plusieurs `files`.
+    multipart/form-data : `action` = prompt | start | create, puis `session_id`
+    (prompt), ou `project` et `harness` (start), ou `name` et `git` (create :
+    un nouveau projet dans le dossier que Studio a choisi pour eux), `text`, et
+    zéro ou plusieurs `files`.
     """
 
     url = "/api/zyvro/panel/send"
@@ -261,6 +263,14 @@ class PanelSendView(HomeAssistantView):
                     raise HomeAssistantError("Choose a project.")
                 args = {"project": project, "harness": fields.get("harness", "").strip().casefold(), "prompt": text, "name": fields.get("name", "").strip(), "files": files}
                 result = await hub.command(studio, "start_session", {k: v for k, v in args.items() if v}, timeout=210 if files else 90)
+            elif action == "create":
+                name = fields.get("name", "").strip()
+                if not name:
+                    raise HomeAssistantError("Name the project.")
+                # Studio refuse tout seul s'il n'a pas de dossier pour les
+                # nouveaux projets, et garde le nom dans ce dossier.
+                args = {"name": name, "git": fields.get("git", "1") != "0"}
+                result = await hub.command(studio, "create_project", args, timeout=60)
             else:
                 raise HomeAssistantError("Unknown action.")
         except HomeAssistantError as err:
