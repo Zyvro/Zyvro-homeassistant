@@ -392,8 +392,16 @@ const STYLE = `
   .ahead { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .ahead .info { min-width: 0; flex: 1; }
   .aname { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .convo { display: grid; gap: 12px; margin-top: 16px; }
-  .bubble { max-width: 88%; padding: 10px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow-y: auto; }
+  .convo { display: grid; gap: 12px; margin-top: 16px; max-height: min(62vh, 720px); overflow-y: auto; padding-right: 4px; align-content: start; }
+  .convo::-webkit-scrollbar { width: 8px; } .convo::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 6px; }
+  .tools { justify-self: start; display: inline-flex; align-items: center; gap: 8px; max-width: 88%; font-size: 12px; color: hsl(var(--muted)); padding: 3px 10px; border-radius: 8px; background: rgba(255,255,255,.025); border: 1px dashed hsl(var(--border)); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .tools span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tools svg.i { width: 12px; height: 12px; }
+  .tools .more { flex: none; color: hsl(var(--muted) / .8); }
+  .bubble pre { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: hsl(var(--bg)); border: 1px solid hsl(var(--border)); overflow-x: auto; white-space: pre; }
+  .bubble pre code { background: none; padding: 0; font-size: 12px; }
+  .bubble .h { display: inline-block; margin-top: 4px; }
+  .bubble { max-width: 88%; padding: 10px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
   .bubble .who { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: hsl(var(--muted)); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .06em; white-space: normal; }
   .bubble.me { justify-self: end; background: hsl(var(--primary) / .16); border: 1px solid hsl(var(--primary) / .3); border-bottom-right-radius: 4px; }
   .bubble.agent { justify-self: start; background: rgba(255,255,255,.03); border: 1px solid hsl(var(--border)); border-bottom-left-radius: 4px; color: hsl(0 0% 88%); }
@@ -506,12 +514,19 @@ const parentHint = (dir) => {
 }
 // « Zyvro Studio (MacBook-Pro-de-Jeremy-3) » → « MacBook-Pro-de-Jeremy-3 ».
 const macName = (name) => String(name || "").replace(/^Zyvro Studio\s*\((.*)\)$/i, "$1").replace(/^Zyvro Studio\s+/i, "") || name
-// Le texte d'un agent arrive en Markdown : on rend le gras et le code en ligne,
-// le reste reste du texte (échappé d'abord, donc rien d'autre ne passe).
-const md = (text) =>
+// Le texte d'un agent arrive en Markdown : on rend les blocs de code, le code
+// en ligne, le gras et les titres ; le reste reste du texte. Tout est échappé
+// d'abord, donc aucune balise venue du message ne passe.
+const inline = (text) =>
   esc(text)
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+    .replace(/^#{1,6}\s+(.+)$/gm, "<b class=\"h\">$1</b>")
+const md = (text) =>
+  String(text ?? "")
+    .split(/```[\w-]*\n?/)
+    .map((part, i) => (i % 2 ? `<pre><code>${esc(part.replace(/\n$/, ""))}</code></pre>` : inline(part)))
+    .join("")
 // Une notification de tâche de fond n'est pas une consigne de quelqu'un.
 const isPrompt = (text) => !!text && !/^\s*<task-notification>/.test(text)
 
@@ -545,6 +560,9 @@ class ZyvroPanel extends HTMLElement {
     this._newHarness = ""
     this._entitySig = ""
     this._entityValues = new Map()
+    // La conversation de l'onglet ouvert, lue à part (messages entiers) :
+    // id de session -> { sig, turns, loading }.
+    this._convo = new Map()
   }
 
   set hass(hass) {
@@ -669,6 +687,20 @@ class ZyvroPanel extends HTMLElement {
     this._render()
   }
 
+  // L'état poussé coupe les messages ; l'onglet ouvert lit sa conversation
+  // entière, et la relit quand la session bouge (nouveau message, autre état).
+  _ensureConvo(se, studio) {
+    const sig = `${se.updated_at}|${se.state}|${(se.last_agent_message || "").length}|${(se.last_user_message || "").length}`
+    const have = this._convo.get(se.session_id)
+    if (have && (have.sig === sig || have.loading === sig)) return
+    this._convo.set(se.session_id, { ...(have || {}), loading: sig })
+    this._hass
+      .callWS({ type: "zyvro/panel/read", session_id: se.session_id, studio_id: studio.id, turns: 4 })
+      .then((res) => this._convo.set(se.session_id, { sig, turns: res?.turns || [] }))
+      .catch(() => this._convo.set(se.session_id, { ...(this._convo.get(se.session_id) || {}), sig, loading: null }))
+      .finally(() => this._render())
+  }
+
   _ago(seconds) {
     if (!seconds) return ""
     return this.t.ago(Math.max(0, Math.round(Date.now() / 1000 - seconds)))
@@ -745,6 +777,11 @@ class ZyvroPanel extends HTMLElement {
     }
     const current = projects.find((p) => p.key === this._project) || null
 
+    // La conversation garde sa position : en bas si on y était (on suit les
+    // nouveaux messages), sinon là où on lisait.
+    const convoEl = root.querySelector(".convo")
+    const convoKey = convoEl?.dataset.session
+    const convoPos = convoEl ? { top: convoEl.scrollTop, bottom: convoEl.scrollHeight - convoEl.scrollTop - convoEl.clientHeight < 40 } : null
     // Le champ où l'on écrit garde le curseur à travers le redessin.
     const active = root.activeElement
     const focusKey = active?.dataset?.draft ?? null
@@ -755,6 +792,11 @@ class ZyvroPanel extends HTMLElement {
         <aside class="extras">${this._entitiesCard()}${this._activityCard(s.activity || [])}${this._browserCard(online)}${this._imageCard(s.last_image)}</aside>
       </div>`
     this._wire(wrap, online, projects)
+    const convo = wrap.querySelector(".convo")
+    if (convo) {
+      if (convoPos && convo.dataset.session === convoKey && !convoPos.bottom) convo.scrollTop = convoPos.top
+      else convo.scrollTop = convo.scrollHeight
+    }
     if (focusKey !== null) {
       const el = wrap.querySelector(`[data-draft="${CSS.escape(focusKey)}"]`)
       if (el) {
@@ -1003,7 +1045,9 @@ class ZyvroPanel extends HTMLElement {
         <h1>${esc(project.name)}</h1>
         <div class="meta">${project.path ? `<span title="${esc(project.path)}">${esc(project.path.replace(/^\/Users\/[^/]+/, "~"))}</span>` : ""}${project.open ? `<span>${esc(t.agents(sessions.length))}</span>` : `<span>${esc(t.notOpen)}</span>`}${online.length > 1 ? `<span>${esc(macName(project.studio.name))}</span>` : ""}</div>
       </div></div>`
-    const body = tab === "new" ? this._newAgent(project) : this._agent(sessions.find((se) => se.session_id === tab), online.length > 1)
+    const open = sessions.find((se) => se.session_id === tab)
+    if (open) this._ensureConvo(open, project.studio)
+    const body = tab === "new" ? this._newAgent(project) : this._agent(open)
     return `<div class="card work">${head}
       <div class="tabs" role="tablist">${tabs}<button class="tab add${tab === "new" ? " active" : ""}" data-tab="new" title="${esc(t.newAgent)}">${icon("plus")}<span class="tname">${esc(sessions.length ? "" : t.newAgent)}</span></button></div>
       <div class="pane">${body}</div>
@@ -1013,14 +1057,38 @@ class ZyvroPanel extends HTMLElement {
   _agent(se) {
     const t = this.t
     const meta = [se.harness + (se.model ? ` · ${se.model}` : ""), se.background_tasks > 0 && t.background(se.background_tasks), this._agoIso(se.updated_at)].filter(Boolean)
-    const asked = isPrompt(se.last_user_message) ? `<div class="bubble me"><div class="who">${esc(t.you)}</div>${md(se.last_user_message)}</div>` : ""
-    const said = se.last_agent_message
-      ? `<div class="bubble agent"><div class="who"><span class="mini" style="${avatarStyle(se.harness)}">${esc((se.harness || "?").slice(0, 1))}</span>${esc(se.harness)}</div>${md(se.last_agent_message)}</div>`
-      : ""
+    const who = (role) =>
+      role === "user"
+        ? `<div class="who">${esc(t.you)}</div>`
+        : `<div class="who"><span class="mini" style="${avatarStyle(se.harness)}">${esc((se.harness || "?").slice(0, 1))}</span>${esc(se.harness)}</div>`
+    const loaded = this._convo.get(se.session_id)?.turns
+    let items
+    if (loaded?.length) {
+      // Les outils à la suite se regroupent en une ligne discrète, comme les
+      // appels repliés de Studio : on suit le fil sans les lire un par un.
+      items = []
+      for (const turn of loaded) {
+        if (turn.role === "tool") {
+          const last = items[items.length - 1]
+          if (last?.tools) last.tools.push(turn.text)
+          else items.push({ tools: [turn.text] })
+        } else if (turn.role === "assistant" || isPrompt(turn.text)) items.push(turn)
+      }
+    } else {
+      // Pas encore lue : ce que l'état poussé en sait (coupé à 600 caractères).
+      items = [isPrompt(se.last_user_message) && { role: "user", text: se.last_user_message }, se.last_agent_message && { role: "assistant", text: se.last_agent_message }].filter(Boolean)
+    }
+    const html = items
+      .map((it) =>
+        it.tools
+          ? `<div class="tools" title="${esc(it.tools.join("\n"))}">${icon("terminal")}<span>${esc(it.tools[it.tools.length - 1])}</span>${it.tools.length > 1 ? `<span class="more">+${it.tools.length - 1}</span>` : ""}</div>`
+          : `<div class="bubble ${it.role === "user" ? "me" : "agent"}">${who(it.role)}<div class="text">${md(it.text)}</div></div>`
+      )
+      .join("")
     const working = se.state === "working" ? `<div class="typing"><span></span><span></span><span></span>${esc(t.states.working)}…</div>` : ""
     return `<div class="ahead"><div class="info"><div class="aname">${esc(se.name)}</div><div class="meta">${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div></div>
         <span class="pill ${esc(se.state)}"><span class="d"></span>${esc(t.states[se.state] || se.state)}</span></div>
-      <div class="convo">${asked}${said}${working}${asked || said || working ? "" : `<div class="empty">${esc(t.noMessage)}</div>`}</div>
+      <div class="convo" data-session="${esc(se.session_id)}">${html}${working}${html || working ? "" : `<div class="empty">${esc(t.noMessage)}</div>`}</div>
       ${se.state === "waiting" ? `<div class="wait">${icon("hand")}<span>${esc(t.waitingNoPrompt)}</span></div>` : this._composer(se.session_id, t.placeholder, t.send, false)}`
   }
 

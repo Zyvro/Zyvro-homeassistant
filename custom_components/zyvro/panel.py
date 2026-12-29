@@ -67,6 +67,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, ws_panel_subscribe)
         websocket_api.async_register_command(hass, ws_panel_browser)
         websocket_api.async_register_command(hass, ws_panel_projects)
+        websocket_api.async_register_command(hass, ws_panel_read)
         hass.http.register_view(PanelSendView())
         hass.data[_WS_REGISTERED] = True
 
@@ -182,6 +183,38 @@ async def ws_panel_projects(hass: HomeAssistant, connection: websocket_api.Activ
     try:
         studio = _studio(hub, msg.get("studio_id"))
         result = await hub.command(studio, "projects", {}, timeout=15, log=False)
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "studio", str(err))
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "zyvro/panel/read",
+        vol.Required("session_id"): str,
+        vol.Optional("studio_id"): str,
+        vol.Optional("turns", default=4): vol.All(int, vol.Range(min=1, max=30)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_panel_read(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """La conversation d'un agent, messages entiers, pour l'onglet ouvert.
+
+    L'état poussé coupe les messages à 600 caractères (il nourrit aussi les
+    attributs des entités, que l'enregistreur garde) : le panneau lit donc la
+    conversation à part, avec `max_chars`. Un Studio qui ne connaît pas encore
+    `max_chars` rend ses 1 500 caractères habituels.
+    """
+    hub = hass.data.get(DOMAIN)
+    if hub is None:
+        connection.send_error(msg["id"], "not_configured", "The Zyvro Studio integration is not set up.")
+        return
+    try:
+        studio = _studio(hub, msg.get("studio_id"))
+        args = {"session_id": msg["session_id"], "turns": msg["turns"], "max_chars": 50000}
+        result = await hub.command(studio, "read", args, timeout=20, log=False)
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "studio", str(err))
         return
