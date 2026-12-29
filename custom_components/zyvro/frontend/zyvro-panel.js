@@ -34,6 +34,24 @@ const TEXT = {
     noActivity: "Rien depuis le démarrage de Home Assistant.",
     vision: "Vision",
     visionAuto: "automatique",
+    placeholder: "Une consigne pour cet agent…",
+    send: "Envoyer",
+    sending: "Envoi…",
+    attach: "Fichiers",
+    sent: "Envoyé",
+    waitingNoPrompt: "Cette session attend une réponse sur le Mac : réponds-y là-bas d'abord.",
+    newAgent: "Nouvel agent",
+    project: "Projet",
+    loadProjects: "Charger les projets",
+    harness: "Harnais",
+    harnessDefault: "celui de Studio",
+    firstPrompt: "Première consigne (facultatif)…",
+    start: "Lancer",
+    started: (n) => `Agent lancé${n ? ` : ${n}` : ""}`,
+    recent: "récent",
+    entities: "Entités en direct",
+    noEntities: "Aucune entité Zyvro.",
+    tooBig: "Trop lourd : 20 Mo par fichier, 40 Mo en tout, 10 fichiers.",
     states: { working: "Travaille", waiting: "Attend sur le Mac", idle: "Au repos", unknown: "Inconnu" },
     ago: (s) => (s < 60 ? "à l'instant" : s < 3600 ? `il y a ${Math.floor(s / 60)} min` : s < 86400 ? `il y a ${Math.floor(s / 3600)} h` : `il y a ${Math.floor(s / 86400)} j`),
     count: (n) => (n === 0 ? "aucune session" : n === 1 ? "1 session" : `${n} sessions`),
@@ -74,6 +92,24 @@ const TEXT = {
     noActivity: "Nothing since Home Assistant started.",
     vision: "Vision",
     visionAuto: "automatic",
+    placeholder: "An instruction for this agent…",
+    send: "Send",
+    sending: "Sending…",
+    attach: "Files",
+    sent: "Sent",
+    waitingNoPrompt: "This session is waiting for an answer on the Mac: answer it there first.",
+    newAgent: "New agent",
+    project: "Project",
+    loadProjects: "Load projects",
+    harness: "Harness",
+    harnessDefault: "Studio's default",
+    firstPrompt: "First instruction (optional)…",
+    start: "Start",
+    started: (n) => `Agent started${n ? `: ${n}` : ""}`,
+    recent: "recent",
+    entities: "Live entities",
+    noEntities: "No Zyvro entity.",
+    tooBig: "Too large: 20 MB per file, 40 MB in all, 10 files.",
     states: { working: "Working", waiting: "Waiting at the Mac", idle: "Idle", unknown: "Unknown" },
     ago: (s) => (s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`),
     count: (n) => (n === 0 ? "no session" : n === 1 ? "1 session" : `${n} sessions`),
@@ -134,7 +170,26 @@ const STYLE = `
   .qa { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
   .qa b { font-weight: 500; }
   .err { color: var(--error-color, #db4437); font-size: 13px; }
+  .ok { color: var(--success-color, #43a047); font-size: 13px; }
+  .compose { margin-top: 8px; display: grid; gap: 6px; }
+  textarea, select { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px; width: 100%; box-sizing: border-box; }
+  textarea { resize: vertical; min-height: 38px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .bar .grow { flex: 1; }
+  button.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+  button[disabled] { opacity: .5; cursor: default; }
+  .chip.file { cursor: pointer; }
+  .ent { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 13px; }
+  .ent .v { font-weight: 500; text-align: right; }
+  .ent .v.flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { color: var(--primary-color); } }
+  input[type=file] { display: none; }
 `
+
+// Les harnais que Studio sait lancer (ceux de l'API LLM).
+const HARNESSES = ["claude", "codex", "qwen", "mimo", "gemini", "copilot", "opencode", "aider", "amp", "crush", "iflow", "auggie", "kilo", "cline", "qoder", "continue", "grok", "cursor", "goose", "droid", "openhands"]
+const MAX_FILE = 20 * 1024 * 1024
+const MAX_TOTAL = 40 * 1024 * 1024
 
 class ZyvroPanel extends HTMLElement {
   constructor() {
@@ -145,6 +200,19 @@ class ZyvroPanel extends HTMLElement {
     this._viewsError = ""
     this._images = new Map() // media_id -> url signée
     this._unsub = null
+    // Ce que la personne écrit ne doit pas disparaître quand un nouvel état
+    // redessine le panneau (une session voisine qui finit son tour) : les
+    // brouillons, les fichiers choisis et l'état d'envoi vivent ici, pas dans
+    // le DOM. Clé : l'id de la session, ou "new" pour le nouvel agent.
+    this._drafts = new Map()
+    this._files = new Map()
+    this._sending = new Set()
+    this._notes = new Map() // clé -> { ok, text }
+    this._projects = null
+    this._newProject = ""
+    this._newHarness = ""
+    this._entitySig = ""
+    this._entityValues = new Map()
   }
 
   set hass(hass) {
@@ -156,7 +224,23 @@ class ZyvroPanel extends HTMLElement {
     if (first) {
       this._subscribe()
       this._render()
+      return
     }
+    // `hass` change à chaque état de la maison : on ne redessine que si une
+    // entité Zyvro a bougé.
+    const sig = this._zyvroEntities()
+      .map((e) => `${e.entity_id}=${e.state}`)
+      .join("|")
+    if (sig !== this._entitySig) this._render()
+  }
+
+  _zyvroEntities() {
+    const hass = this._hass
+    if (!hass) return []
+    const reg = hass.entities || {}
+    return Object.values(hass.states)
+      .filter((st) => reg[st.entity_id]?.platform === "zyvro")
+      .sort((a, b) => a.entity_id.localeCompare(b.entity_id))
   }
 
   set narrow(narrow) {
@@ -263,9 +347,15 @@ class ZyvroPanel extends HTMLElement {
     }
     const studios = s.studios || []
     const online = studios.filter((st) => st.connected)
+    // Le champ où l'on écrit garde le curseur à travers le redessin.
+    const active = root.activeElement
+    const focusKey = active?.dataset?.draft ?? null
+    const selection = focusKey !== null ? [active.selectionStart, active.selectionEnd] : null
     wrap.innerHTML = [
       this._statusCard(studios, online),
       this._sessionsCard(online),
+      this._newAgentCard(online),
+      this._entitiesCard(),
       this._browserCard(online),
       this._imageCard(s.last_image),
       this._activityCard(s.activity || []),
@@ -273,6 +363,172 @@ class ZyvroPanel extends HTMLElement {
     for (const btn of wrap.querySelectorAll("button[data-views]")) {
       btn.addEventListener("click", () => this._loadViews(btn.dataset.views))
     }
+    this._wire(wrap, online)
+    if (focusKey !== null) {
+      const el = wrap.querySelector(`[data-draft="${CSS.escape(focusKey)}"]`)
+      if (el) {
+        el.focus()
+        if (selection) el.setSelectionRange(selection[0], selection[1])
+      }
+    }
+  }
+
+  _wire(wrap, online) {
+    for (const area of wrap.querySelectorAll("textarea[data-draft]")) {
+      area.addEventListener("input", () => this._drafts.set(area.dataset.draft, area.value))
+      area.addEventListener("keydown", (ev) => {
+        // ⌘/Ctrl + Entrée envoie ; Entrée seule fait un saut de ligne.
+        if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+          ev.preventDefault()
+          this._send(area.dataset.draft, online)
+        }
+      })
+    }
+    for (const input of wrap.querySelectorAll("input[type=file][data-files]")) {
+      input.addEventListener("change", () => {
+        const key = input.dataset.files
+        const list = [...(this._files.get(key) || []), ...input.files]
+        this._files.set(key, list)
+        this._notes.delete(key)
+        this._render()
+      })
+    }
+    for (const btn of wrap.querySelectorAll("button[data-pick]")) {
+      btn.addEventListener("click", () => wrap.querySelector(`input[data-files="${CSS.escape(btn.dataset.pick)}"]`)?.click())
+    }
+    for (const chip of wrap.querySelectorAll(".chip.file[data-key]")) {
+      chip.addEventListener("click", () => {
+        const list = [...(this._files.get(chip.dataset.key) || [])]
+        list.splice(Number(chip.dataset.index), 1)
+        this._files.set(chip.dataset.key, list)
+        this._render()
+      })
+    }
+    for (const btn of wrap.querySelectorAll("button[data-send]")) {
+      btn.addEventListener("click", () => this._send(btn.dataset.send, online))
+    }
+    wrap.querySelector("button[data-projects]")?.addEventListener("click", () => this._loadProjects(online))
+    const project = wrap.querySelector("select[data-new-project]")
+    project?.addEventListener("change", () => (this._newProject = project.value))
+    const harness = wrap.querySelector("select[data-new-harness]")
+    harness?.addEventListener("change", () => (this._newHarness = harness.value))
+  }
+
+  async _loadProjects(online) {
+    try {
+      const res = await this._hass.callWS({ type: "zyvro/panel/projects", ...(online[0] ? { studio_id: online[0].id } : {}) })
+      const open = (res?.open || []).map((p) => ({ ...p, recent: false }))
+      const recent = (res?.recent || []).map((p) => ({ ...p, recent: true }))
+      this._projects = [...open, ...recent]
+      this._notes.delete("new")
+    } catch (err) {
+      this._notes.set("new", { ok: false, text: err?.message || String(err) })
+    }
+    this._render()
+  }
+
+  // Envoyer : une consigne à une session (clé = son id) ou un nouvel agent
+  // (clé "new"). En multipart vers la route HTTP de l'intégration — le
+  // websocket de Home Assistant refuse les messages de plus de 4 Mo.
+  async _send(key, online) {
+    if (this._sending.has(key)) return
+    const t = this.t
+    const text = (this._drafts.get(key) || "").trim()
+    const files = this._files.get(key) || []
+    const total = files.reduce((n, f) => n + f.size, 0)
+    if (files.length > 10 || total > MAX_TOTAL || files.some((f) => f.size > MAX_FILE)) {
+      this._notes.set(key, { ok: false, text: t.tooBig })
+      this._render()
+      return
+    }
+    const form = new FormData()
+    if (key === "new") {
+      const project = this._newProject || this._projects?.[0]?.path || online[0]?.projects?.[0] || ""
+      form.append("action", "start")
+      form.append("project", project)
+      if (this._newHarness) form.append("harness", this._newHarness)
+      if (online[0]) form.append("studio_id", online[0].id)
+    } else {
+      if (!text && files.length === 0) return
+      const studio = online.find((st) => st.sessions.some((se) => se.session_id === key))
+      form.append("action", "prompt")
+      form.append("session_id", key)
+      if (studio) form.append("studio_id", studio.id)
+    }
+    form.append("text", text)
+    for (const file of files) form.append("files", file, file.name)
+    this._sending.add(key)
+    this._notes.delete(key)
+    this._render()
+    try {
+      const res = await this._hass.fetchWithAuth("/api/zyvro/panel/send", { method: "POST", body: form })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body?.message || `HTTP ${res.status}`)
+      this._drafts.delete(key)
+      this._files.delete(key)
+      const result = body.result || {}
+      this._notes.set(key, { ok: true, text: key === "new" ? t.started(result.name) : t.sent })
+    } catch (err) {
+      this._notes.set(key, { ok: false, text: err?.message || String(err) })
+    } finally {
+      this._sending.delete(key)
+      this._render()
+    }
+  }
+
+  _composer(key, placeholder, sendLabel, disabled) {
+    const t = this.t
+    const files = this._files.get(key) || []
+    const sending = this._sending.has(key)
+    const note = this._notes.get(key)
+    const chips = files.map((f, i) => `<span class="chip file" data-key="${esc(key)}" data-index="${i}" title="✕">${esc(f.name)} ✕</span>`).join("")
+    return `<div class="compose">
+      <textarea rows="2" data-draft="${esc(key)}" placeholder="${esc(placeholder)}" ${disabled ? "disabled" : ""}>${esc(this._drafts.get(key) || "")}</textarea>
+      ${chips ? `<div class="chips" style="margin-top:0">${chips}</div>` : ""}
+      <div class="bar">
+        <input type="file" multiple data-files="${esc(key)}">
+        <button data-pick="${esc(key)}" ${disabled || sending ? "disabled" : ""}>${esc(t.attach)}</button>
+        <span class="grow">${note ? `<span class="${note.ok ? "ok" : "err"}">${esc(note.text)}</span>` : ""}</span>
+        <button class="primary" data-send="${esc(key)}" ${disabled || sending ? "disabled" : ""}>${esc(sending ? t.sending : sendLabel)}</button>
+      </div>
+    </div>`
+  }
+
+  _newAgentCard(online) {
+    const t = this.t
+    if (online.length === 0) return ""
+    const projects = this._projects
+    const options = projects
+      ? projects.map((p) => `<option value="${esc(p.path)}" ${p.path === this._newProject ? "selected" : ""}>${esc(p.name || p.path)}${p.recent ? ` (${esc(t.recent)})` : ""}</option>`).join("")
+      : (online[0].projects || []).map((p) => `<option value="${esc(p)}" ${p === this._newProject ? "selected" : ""}>${esc(p)}</option>`).join("")
+    const harnesses = [`<option value="">${esc(t.harnessDefault)}</option>`, ...HARNESSES.map((h) => `<option value="${h}" ${h === this._newHarness ? "selected" : ""}>${h}</option>`)].join("")
+    return `<div class="card"><h2>${esc(t.newAgent)}</h2>
+      <div class="compose" style="margin-top:0">
+        <div class="bar"><select data-new-project class="grow" style="width:auto" aria-label="${esc(t.project)}">${options}</select>
+        ${projects ? "" : `<button data-projects>${esc(t.loadProjects)}</button>`}</div>
+        <select data-new-harness aria-label="${esc(t.harness)}">${harnesses}</select>
+      </div>
+      ${this._composer("new", t.firstPrompt, t.start, !options)}
+    </div>`
+  }
+
+  _entitiesCard() {
+    const t = this.t
+    const entities = this._zyvroEntities()
+    this._entitySig = entities.map((e) => `${e.entity_id}=${e.state}`).join("|")
+    const body = entities.length
+      ? `<div class="ent">${entities
+          .map((e) => {
+            const name = e.attributes.friendly_name || e.entity_id
+            const value = this._hass.formatEntityState ? this._hass.formatEntityState(e) : e.state
+            // Un éclair sur la valeur qui vient de changer : on voit ce qui bouge.
+            const changed = this._entityValues.has(e.entity_id) && this._entityValues.get(e.entity_id) !== e.state
+            this._entityValues.set(e.entity_id, e.state)
+            return `<span>${esc(name)}</span><span class="v${changed ? " flash" : ""}">${esc(value)}</span>`
+          })
+          .join("")}</div>`
+      : `<div class="muted">${esc(t.noEntities)}</div>`
+    return `<div class="card"><h2>${esc(t.entities)}</h2>${body}</div>`
   }
 
   _statusCard(studios, online) {
@@ -307,6 +563,7 @@ class ZyvroPanel extends HTMLElement {
           <div class="row"><span class="name">${esc(se.name)}</span><span class="state ${esc(se.state)}">${esc(t.states[se.state] || se.state)}</span></div>
           <div class="muted">${esc([se.project, se.harness + (se.model ? ` · ${se.model}` : ""), se.background_tasks > 0 && t.background(se.background_tasks), many && se.studio, this._agoIso(se.updated_at)].filter(Boolean).join(" · "))}</div>
           ${se.last_agent_message ? `<div class="msg">${esc(se.last_agent_message)}</div>` : ""}
+          ${se.state === "waiting" ? `<div class="muted" style="margin-top:6px">${esc(t.waitingNoPrompt)}</div>` : this._composer(se.session_id, t.placeholder, t.send, false)}
         </div>`
           )
           .join("")

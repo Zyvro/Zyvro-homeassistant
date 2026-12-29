@@ -6,11 +6,15 @@ prompt:
       selector:
         text:
     text:
-      required: true
       example: "Run the tests and tell me what fails"
       selector:
         text:
           multiline: true
+    files:
+      example: "media-source://media_source/local/plan.pdf"
+      selector:
+        text:
+          multiple: true
 stop:
   fields:
     session:
@@ -57,6 +61,25 @@ start_session:
       selector:
         text:
     model:
+      selector:
+        text:
+    files:
+      example: "media-source://media_source/local/plan.pdf"
+      selector:
+        text:
+          multiple: true
+create_project:
+  fields:
+    name:
+      required: true
+      example: "garden-sensors"
+      selector:
+        text:
+    git:
+      default: true
+      selector:
+        boolean:
+    studio:
       selector:
         text:
 resume_session:

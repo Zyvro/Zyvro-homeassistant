@@ -39,6 +39,10 @@
         "text": {
           "name": "Consigne",
           "description": "Ce que l'agent doit faire."
+        },
+        "files": {
+          "name": "Fichiers",
+          "description": "Fichiers à joindre : identifiants media-source:// ou chemins du dossier média de Home Assistant. Studio les range dans le projet et donne leurs chemins à l'agent."
         }
       }
     },
@@ -99,6 +103,10 @@
         "model": {
           "name": "Modèle",
           "description": "Un modèle précis, sinon celui par défaut."
+        },
+        "files": {
+          "name": "Fichiers",
+          "description": "Fichiers à joindre : identifiants media-source:// ou chemins du dossier média de Home Assistant. Studio les range dans le projet et donne leurs chemins à l'agent."
         }
       }
     },
@@ -211,6 +219,24 @@
         "username": {
           "name": "Compte",
           "description": "login : quel compte enregistré (identifiant) quand le site en a plusieurs."
+        }
+      }
+    },
+    "create_project": {
+      "name": "Créer un projet",
+      "description": "Crée un projet vide dans le dossier choisi dans Zyvro Studio (Réglages › Home Assistant) et l'ouvre.",
+      "fields": {
+        "name": {
+          "name": "Nom",
+          "description": "Le nom du dossier du nouveau projet."
+        },
+        "git": {
+          "name": "Git",
+          "description": "Lancer git init dedans."
+        },
+        "studio": {
+          "name": "Mac",
+          "description": "Quel Mac, s'il y en a plusieurs connectés."
         }
       }
     }

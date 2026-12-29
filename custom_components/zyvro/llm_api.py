@@ -30,7 +30,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
 
-from . import browser
+from . import attachments, browser
 from .const import DOMAIN
 from .hub import ZyvroHub
 from .skills import SKILLS, catalogue
@@ -52,7 +52,11 @@ HARNESSES = [
 ]
 
 SESSION_ACTIONS = ["list", "read", "prompt", "stop"]
-PROJECT_ACTIONS = ["list", "open", "start", "history", "resume"]
+PROJECT_ACTIONS = ["list", "open", "create", "start", "history", "resume"]
+
+# Le temps d'une commande qui porte des fichiers : Studio les écrit avant de
+# répondre, et 40 Mo passent par Nabu Casa quand le Mac n'est pas à la maison.
+FILES_TIMEOUT = 120
 
 
 def _hub(hass: HomeAssistant) -> ZyvroHub:
@@ -104,6 +108,7 @@ class SessionsTool(llm.Tool):
             vol.Optional("session"): str,
             vol.Optional("text"): str,
             vol.Optional("turns"): int,
+            vol.Optional("files"): [str],
         }
     )
     annotations = llm.ToolAnnotations(read_only=False, destructive=True, idempotent=False, open_world=True)
@@ -125,10 +130,14 @@ class SessionsTool(llm.Tool):
                 return _ok({"session": session.summary(), "transcript": result})
             if action == "prompt":
                 text = str(args.get("text") or "").strip()
-                if not text:
+                # Les fichiers du message de la personne (s'il en a joint) et
+                # ceux que le modèle nomme : ils partent avec la consigne.
+                files = await attachments.collect(hass, attachments.media_list(args.get("files")))
+                if not text and not files:
                     raise HomeAssistantError("The instruction ('text') is empty.")
-                result = await hub.command(studio, "prompt", {"session_id": session.id, "text": text})
-                return _ok({"sent": True, "session": session.name, "note": "The agent received it; its state will turn to working.", **(result or {})})
+                payload = {"session_id": session.id, "text": text, **({"files": files} if files else {})}
+                result = await hub.command(studio, "prompt", payload, timeout=FILES_TIMEOUT if files else 20)
+                return _ok({"sent": True, "session": session.name, "files_sent": len(files), "note": "The agent received it; its state will turn to working.", **(result or {})})
             await hub.command(studio, "stop", {"session_id": session.id})
             return _ok({"stopped": True, "session": session.name})
         except (HomeAssistantError, ValueError, TypeError) as err:
@@ -163,6 +172,8 @@ class ProjectsTool(llm.Tool):
             vol.Optional("name"): str,
             vol.Optional("model"): str,
             vol.Optional("session_id"): str,
+            vol.Optional("git"): bool,
+            vol.Optional("files"): [str],
             vol.Optional("studio"): str,
         }
     )
@@ -177,6 +188,8 @@ class ProjectsTool(llm.Tool):
         project = str(args.get("project") or "").strip()
         if action in ("open", "start", "history") and not project:
             return _fail(HomeAssistantError(f"Action '{action}' needs 'project' (a name from action list)."), "projects")
+        if action == "create" and not (str(args.get("name") or "").strip() or project):
+            return _fail(HomeAssistantError("Action 'create' needs 'name' (the new project's folder name)."), "projects")
         if action == "resume" and not str(args.get("session_id") or "").strip():
             return _fail(HomeAssistantError("Action 'resume' needs 'session_id' (from action history)."), "projects")
         try:
@@ -186,6 +199,9 @@ class ProjectsTool(llm.Tool):
                 return _ok(await hub.command(studio, "projects", {}))
             if action == "open":
                 return _ok(await hub.command(studio, "open_project", {"project": project}))
+            if action == "create":
+                name = str(args.get("name") or project).strip()
+                return _ok(await hub.command(studio, "create_project", {"name": name, "git": args.get("git", True) is not False}, timeout=60))
             if action == "history":
                 return _ok(await hub.command(studio, "history", {"project": project}))
             if action == "resume":
@@ -193,8 +209,9 @@ class ProjectsTool(llm.Tool):
             harness = str(args.get("harness") or "").strip().casefold()
             if harness and harness not in HARNESSES:
                 raise HomeAssistantError(f"Unknown harness {harness!r}; use one of: {', '.join(HARNESSES)}.")
-            start = {"project": project, "harness": harness, "prompt": args.get("prompt"), "name": args.get("name"), "model": args.get("model")}
-            return _ok(await hub.command(studio, "start_session", {k: v for k, v in start.items() if v}, timeout=90))
+            files = await attachments.collect(hass, attachments.media_list(args.get("files")))
+            start = {"project": project, "harness": harness, "prompt": args.get("prompt"), "name": args.get("name"), "model": args.get("model"), "files": files}
+            return _ok(await hub.command(studio, "start_session", {k: v for k, v in start.items() if v}, timeout=90 + (FILES_TIMEOUT if files else 0)))
         except HomeAssistantError as err:
             return _fail(err, "projects")
 

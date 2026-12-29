@@ -19,10 +19,11 @@ except ImportError:  # pragma: no cover
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import llm
 from homeassistant.helpers.device_registry import DeviceEntry
 
-from . import browser, panel, websocket
+from . import attachments, browser, panel, websocket
 from .const import DOMAIN
 from .hub import ZyvroHub
 from .llm_api import API_ID, ZyvroAPI
@@ -63,7 +64,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if studio.connection is not None:
                     studio.connection.subscriptions.pop(studio.subscription, None)
                     studio.connection.send_error(studio.subscription, "unloaded", "The Zyvro Studio integration was unloaded.")
-        for service in ("prompt", "stop", "read", "open_project", "start_session", "resume_session", "browser"):
+        for service in ("prompt", "stop", "read", "open_project", "create_project", "start_session", "resume_session", "browser"):
             hass.services.async_remove(DOMAIN, service)
     return unloaded
 
@@ -88,8 +89,13 @@ def _register_services(hass: HomeAssistant) -> None:
 
     async def prompt(call: ServiceCall) -> ServiceResponse:
         studio, session = hub().find_session(call.data["session"])
-        await hub().command(studio, "prompt", {"session_id": session.id, "text": call.data["text"]})
-        return {"session_id": session.id, "name": session.name}
+        # Une action n'a pas de fil de conversation : seulement les fichiers nommés.
+        files = await attachments.collect(hass, attachments.media_list(call.data.get("files")), from_chat=False)
+        if not call.data.get("text", "").strip() and not files:
+            raise ServiceValidationError("Give a text, files, or both.")
+        payload = {"session_id": session.id, "text": call.data.get("text", ""), **({"files": files} if files else {})}
+        result = await hub().command(studio, "prompt", payload, timeout=120 if files else 20)
+        return {"session_id": session.id, "name": session.name, **({"attachments": result.get("attachments", [])} if isinstance(result, dict) and files else {})}
 
     async def stop(call: ServiceCall) -> None:
         studio, session = hub().find_session(call.data["session"])
@@ -104,8 +110,24 @@ def _register_services(hass: HomeAssistant) -> None:
         return await hub().command(hub().studio_for(call.data.get("studio")), "open_project", {"project": call.data["project"]})
 
     async def start_session(call: ServiceCall) -> ServiceResponse:
-        args = {k: v for k, v in call.data.items() if k in ("project", "harness", "prompt", "name", "model") and v}
-        return await hub().command(hub().studio_for(call.data.get("studio")), "start_session", args, timeout=90)
+        args: dict[str, Any] = {k: v for k, v in call.data.items() if k in ("project", "harness", "prompt", "name", "model") and v}
+        files = await attachments.collect(hass, attachments.media_list(call.data.get("files")), from_chat=False)
+        if files:
+            args["files"] = files
+        return await hub().command(hub().studio_for(call.data.get("studio")), "start_session", args, timeout=210 if files else 90)
+
+    async def create_project(call: ServiceCall) -> ServiceResponse:
+        return await hub().command(
+            hub().studio_for(call.data.get("studio")), "create_project", {"name": call.data["name"], "git": call.data["git"]}, timeout=60
+        )
+
+    hass.services.async_register(
+        DOMAIN,
+        "create_project",
+        create_project,
+        schema=vol.Schema({vol.Required("name"): vol.All(str, vol.Length(min=1, max=120)), vol.Optional("git", default=True): bool, vol.Optional("studio"): str}),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
 
     async def resume_session(call: ServiceCall) -> ServiceResponse:
         return await hub().command(hub().studio_for(call.data.get("studio")), "resume_session", {"session_id": call.data["session_id"]}, timeout=90)
@@ -124,6 +146,7 @@ def _register_services(hass: HomeAssistant) -> None:
                 vol.Optional("prompt"): str,
                 vol.Optional("name"): str,
                 vol.Optional("model"): str,
+                vol.Optional("files"): vol.Any([vol.Any(str, dict)], str, dict),
                 vol.Optional("studio"): str,
             }
         ),
@@ -177,7 +200,13 @@ def _register_services(hass: HomeAssistant) -> None:
         DOMAIN,
         "prompt",
         prompt,
-        schema=vol.Schema({session_field: str, vol.Required("text"): vol.All(str, vol.Length(min=1, max=20000))}),
+        schema=vol.Schema(
+            {
+                session_field: str,
+                vol.Optional("text", default=""): vol.All(str, vol.Length(max=20000)),
+                vol.Optional("files"): vol.Any([vol.Any(str, dict)], str, dict),
+            }
+        ),
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, "stop", stop, schema=vol.Schema({session_field: str}))

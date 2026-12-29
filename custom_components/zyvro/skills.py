@@ -12,7 +12,8 @@ States: working (busy), waiting (stopped to ask the user something on the Mac: a
 Actions:
 - list: all Macs, their sessions, states and last messages. Default action, no argument.
 - read: session (session_id, session name or project name), turns (1-30, default 6). What the user asked and the agent answered.
-- prompt: session, text. Types the instruction into the agent and submits it. Pass the user's request faithfully, in their words.
+- prompt: session, text, files (optional). Types the instruction into the agent and submits it. Pass the user's request faithfully, in their words.
+  Files: those the user attached to their message are sent automatically. files also takes media ids (media-source://media_source/local/...) or paths in Home Assistant's media folder, for files the user points to. Studio saves them in the project (.zyvro/attachments/...) and adds their paths to the instruction.
 - stop: session. Interrupts the agent (like Escape); the session stays open.
 Rules:
 - A session in state 'waiting' is NEVER answered from here (Studio refuses): tell the user to answer on the Mac.
@@ -23,10 +24,11 @@ PROJECTS = """Skill 'projects': projects in Studio and starting or resuming agen
 Actions:
 - list: the projects open in Studio and the recent ones. Call it first to get exact project names.
 - open: project. Opens a recent project (or brings an open one to the front).
-- start: project, then optional prompt (first instruction; the agent starts working on it), harness (claude, codex, qwen, gemini… default is Studio's), name (tab name), model (only if the user named one). Starts a NEW agent in a new tab. It uses the permission level chosen in Studio.
+- create: name, git (default true). Creates a NEW empty project folder inside the folder the user chose in Studio (Settings > Home Assistant), opens it, git init. list says new_projects_folder (null = not allowed: tell the user to choose one in Studio). Then use start to put an agent on it.
+- start: project, then optional prompt (first instruction; the agent starts working on it), files (as in sessions prompt), harness (claude, codex, qwen, gemini… default is Studio's), name (tab name), model (only if the user named one). Starts a NEW agent in a new tab. It uses the permission level chosen in Studio.
 - history: project. Earlier (closed) sessions of the project, most recent first, with their session_id.
 - resume: session_id (from history). Reopens that earlier session with its conversation.
-Rules: never start an agent or send a first instruction the user did not ask for. studio (optional) names the Mac when several are connected."""
+Rules: never create a project, start an agent or send a first instruction the user did not ask for. studio (optional) names the Mac when several are connected."""
 
 BROWSER = """Skill 'browser': Studio's built-in browser on the Mac (visible tabs and headless pages). Tool: zyvro_browser(action, ...).
 Pages come back as text with element refs like e12 ('snapshot'); act on them with click/type by ref. You cannot see images.
@@ -59,7 +61,7 @@ Tips:
 
 SKILLS: dict[str, tuple[str, str]] = {
     "sessions": ("see what the coding agents are doing, read their answers, send them an instruction, interrupt them", SESSIONS),
-    "projects": ("list/open projects, start a new agent, resume an earlier session", PROJECTS),
+    "projects": ("list/open/create projects, start a new agent, resume an earlier session", PROJECTS),
     "browser": ("drive Studio's browser: open pages, read, click, type, screenshot", BROWSER),
 }
 

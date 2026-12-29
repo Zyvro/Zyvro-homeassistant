@@ -39,6 +39,10 @@
         "text": {
           "name": "Instruction",
           "description": "What the agent should do."
+        },
+        "files": {
+          "name": "Files",
+          "description": "Files to send with it: media-source:// ids or paths in Home Assistant's media folder. Studio saves them in the project and gives the agent their paths."
         }
       }
     },
@@ -99,6 +103,10 @@
         "model": {
           "name": "Model",
           "description": "A specific model, else the default."
+        },
+        "files": {
+          "name": "Files",
+          "description": "Files to send with it: media-source:// ids or paths in Home Assistant's media folder. Studio saves them in the project and gives the agent their paths."
         }
       }
     },
@@ -211,6 +219,24 @@
         "username": {
           "name": "Account",
           "description": "login: which saved account (username) when the site has several."
+        }
+      }
+    },
+    "create_project": {
+      "name": "Create a project",
+      "description": "Creates a new empty project in the folder chosen in Zyvro Studio (Settings › Home Assistant) and opens it.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "The new project's folder name."
+        },
+        "git": {
+          "name": "Git",
+          "description": "Run git init in it."
+        },
+        "studio": {
+          "name": "Mac",
+          "description": "Which Mac, when several are connected."
         }
       }
     }

@@ -15,8 +15,10 @@ on your local network and, through Nabu Casa, from anywhere.
   state and last message, the pages open in Studio's browser (on demand), the
   last image the assistant looked at with its question and answer, and the
   recent activity (connections, finished turns, waits, every command sent to
-  Studio with its duration or its error). It only shows; acting stays with the
-  assistant and the actions.
+  Studio with its duration or its error), and the live state of the Zyvro
+  entities. You can also act from it: type an instruction (with files) under
+  any session, or start a new agent on an open or recent project. A session
+  waiting for an answer on the Mac cannot be written to from here.
 - **A device per Mac** with a *Connected* sensor.
 - **A sensor per open agent tab**: `working`, `waiting` (it stopped on a
   permission or a question and needs you at the Mac), `idle` (finished), with
@@ -24,8 +26,17 @@ on your local network and, through Nabu Casa, from anywhere.
 - **Events** for automations: `zyvro_turn_finished`, `zyvro_waiting`,
   `zyvro_session_opened`, `zyvro_session_closed`, `zyvro_studio_connected`,
   `zyvro_studio_disconnected`.
+- **Files**: files sent with an instruction (from the panel, from the
+  conversation when Home Assistant attaches them, or as `media-source://` ids /
+  paths in the media folder) are saved by Studio in the session's project under
+  `.zyvro/attachments/…` (git-ignored) and their paths are added to the
+  instruction. Up to 10 files, 20 MB each, 40 MB in all. Note: in Home
+  Assistant 2026.12 the Assist chat itself cannot attach files; AI Task can.
+- **New projects**: choose a folder in Studio (Settings › Home Assistant ›
+  New projects); the assistant (`zyvro_projects` action `create`) or
+  `zyvro.create_project` can then create a project inside it, git init, open it.
 - **Actions**: `zyvro.prompt` (type an instruction into a session and submit
-  it), `zyvro.stop` (interrupt, like Escape), `zyvro.read` (latest exchanges,
+  it, with optional `files`), `zyvro.create_project`, `zyvro.stop` (interrupt, like Escape), `zyvro.read` (latest exchanges,
   returned as a response), `zyvro.open_project` (open a recent project),
   `zyvro.start_session` (start a new agent in a project, with a first
   instruction if given), `zyvro.resume_session` (reopen a closed session),
@@ -114,7 +125,7 @@ Studio authenticates on `/api/websocket` like any client, then:
 | --- | --- | --- |
 | `zyvro/connect` `{protocol, studio: {id, name, version}}` | Studio → HA | Subscribe. Commands arrive as events of this subscription. |
 | `zyvro/state` `{projects, sessions}` | Studio → HA | Full state, sent when it changes. |
-| event `{command, cmd_id, args}` | HA → Studio | `prompt {session_id, text}`, `stop {session_id}`, `read {session_id, turns}`, `projects {}`, `open_project {project}`, `history {project}`, `start_session {project, harness?, model?, prompt?, name?}`, `resume_session {session_id}`, `browser {action, view?, project?, …}` (answers within 60 s; `action` is one of `list`, `open`, `navigate`, `focus`, `close`, `snapshot`, `click`, `type`, `key`, `scroll`, `mouse`, `screenshot`, `logs`, (arguments per action: see the Studio browser protocol); a screenshot comes back as base64 JPEG and Home Assistant stores it). |
+| event `{command, cmd_id, args}` | HA → Studio | `prompt {session_id, text, files?}`, `create_project {name, git?}`, `stop {session_id}`, `read {session_id, turns}`, `projects {}`, `open_project {project}`, `history {project}`, `start_session {project, harness?, model?, prompt?, name?, files?}` (files: `[{name, mime, data base64}]`), `resume_session {session_id}`, `browser {action, view?, project?, …}` (answers within 60 s; `action` is one of `list`, `open`, `navigate`, `focus`, `close`, `snapshot`, `click`, `type`, `key`, `scroll`, `mouse`, `screenshot`, `logs`, (arguments per action: see the Studio browser protocol); a screenshot comes back as base64 JPEG and Home Assistant stores it). |
 | `zyvro/reply` `{cmd_id, ok, result?, error?}` | Studio → HA | The answer to a command. |
 
 All commands require an administrator: typing into an agent runs things
